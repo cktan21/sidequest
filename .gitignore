@@ -1,0 +1,17 @@
+.DS_Store
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.local
+.env*
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
+
+.playwright-dist/
+/.aime-devkit/
+
+# Local review artifacts
+.verification/
+/.impeccable/surfaces/
