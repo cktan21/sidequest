@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T18:11:56.936911+00:00",
+  "title": "Design System: SideQuest",
+  "extensions": {
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Campus poster title",
+        "purpose": "Headings and wordmark, not control labels."
+      },
+      "body": {
+        "displayName": "Event and utility text",
+        "purpose": "Facts, interface labels, forms and journal prose."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover",
+        "value": "0 10px 24px #16272020",
+        "purpose": "Secondary profile menu only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Suppress interpolated animation and transitions for reduced-motion preferences."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-header",
+        "value": "340px"
+      },
+      {
+        "name": "phone-navigation",
+        "value": "760px"
+      },
+      {
+        "name": "two-column-detail",
+        "value": "830px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "One decisive action.",
+      "html": "<button type=\"button\" class=\"ds-commit\">Reserve my place</button>",
+      "css": ".ds-commit{min-height:44px;border:1px solid #005b55;border-radius:10px;background:#005b55;color:white;padding:.49rem .86rem;font:650 1rem/1.24 system-ui}.ds-commit:hover{background:#004943}.ds-commit:focus-visible{outline:3px solid #005b55;outline-offset:3px;}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "description": "A reversible, non-booking action.",
+      "html": "<button type=\"button\" class=\"ds-save\">Save for later</button>",
+      "css": ".ds-save{min-height:44px;border:1px solid #6f8275;border-radius:10px;background:#fffcf5;color:#162720;padding:.49rem .86rem;font:650 1rem/1.24 system-ui}.ds-save:hover{background:#e1eee7}.ds-save:focus-visible{outline:3px solid #005b55;outline-offset:3px;}"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Use a visible label and readable control outline.",
+      "html": "<label class=\"ds-field\">Search events<input type=\"search\" placeholder=\"Search events, venues or hosts\"></label>",
+      "css": ".ds-field{display:grid;gap:.35rem;color:#162720;font:650 .9rem system-ui}.ds-field input{min-height:44px;border:1px solid #6f8275;border-radius:8px;background:#fffcf5;padding:.45rem .64rem}.ds-field input:focus-visible{outline:3px solid #005b55;outline-offset:3px;}"
+    },
+    {
+      "name": "Waitlist label",
+      "kind": "chip",
+      "refersTo": "label-waiting",
+      "description": "Words explain the state; amber only reinforces it.",
+      "html": "<span class=\"ds-wait\"><svg aria-hidden=\"true\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6l3 2\"/></svg>Waitlisted</span>",
+      "css": ".ds-wait{display:inline-flex;align-items:center;gap:.35em;background:#fff0cb;color:#69450e;border-radius:5px;padding:.22em .55em;font:700 .91rem/1.22 system-ui}"
+    },
+    {
+      "name": "Navigation link",
+      "kind": "nav",
+      "description": "Active destination is marked for visual and assistive use.",
+      "html": "<nav aria-label=\"Example navigation\" class=\"ds-rail\"><a href=\"#discover\" aria-current=\"page\">Discover</a><a href=\"#calendar\">Calendar</a></nav>",
+      "css": ".ds-rail{display:grid;gap:.3rem;background:#e1eee7;padding:.65rem}.ds-rail a{display:flex;align-items:center;min-height:44px;border-radius:8px;padding:0 .7rem;color:#4a5e53;font:680 1rem system-ui;text-decoration:none}.ds-rail a:hover{background:#fffcf5}.ds-rail a[aria-current]{background:#005b55;color:white}.ds-rail a:focus-visible{outline:3px solid #005b55;outline-offset:3px;}"
+    },
+    {
+      "name": "Event ticket",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "An authored event, followed by an ordered fact strip.",
+      "html": "<article class=\"ds-ticket\"><h3>Riso after hours</h3><dl><dt>When</dt><dd>Thu, 12 Nov, 6:00–8:00 pm</dd><dt>Where</dt><dd>Paper Room studio, Level 1</dd></dl></article>",
+      "css": ".ds-ticket{border:1px solid #c3cec2;border-radius:12px;background:#fffcf5;color:#162720;padding:1.1rem;font:400 1rem/1.48 system-ui}.ds-ticket h3{margin:0 0 .5rem}.ds-ticket dl{margin:0;display:grid;grid-template-columns:5rem 1fr;gap:.4rem;border-top:1px solid #c3cec2;padding-top:.75rem}.ds-ticket dd{margin:0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Campus Pinboard",
+    "overview": "Student-run poster artwork earns attention; the ticket beside it makes the commitment legible. The wider app is quieter: an agenda, a list of friends, a participation record and a private notebook, not a grid of interchangeable cards.",
+    "keyCharacteristics": [
+      "Student poster art, paired with useful details rather than competing with them.",
+      "Warm paper with a sage navigation field and teal actions.",
+      "The same language for an event and its states, from discovery to attendance."
+    ],
+    "rules": [
+      {
+        "name": "No Colour Alone",
+        "body": "Colour can draw attention and help group facts, but it must not imply access, eligibility, an official endorsement or a reservation. Those are stated in words.",
+        "section": "colors"
+      }
+    ]
+  }
+}
