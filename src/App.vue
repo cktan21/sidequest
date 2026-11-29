@@ -71,12 +71,10 @@ async function changeProfile(event: Event) {
           <component :is="item.icon" aria-hidden="true" /><span>{{ item.title }}</span>
         </RouterLink>
       </nav>
-      <div class="rail-note"><span>Campus demo</span><p>Events and people are fictional.</p></div>
     </aside>
     <div class="desk">
       <header class="topbar">
         <RouterLink to="/discover" class="wordmark wordmark--mobile" aria-label="SideQuest home"><img :src="brandIcon" alt="" width="32" height="32" /><span>SideQuest</span></RouterLink>
-        <span class="demo-marker"><span></span> Campus demo</span>
         <div v-if="demo.ready" class="top-tools">
           <RouterLink to="/inbox" class="bell button button--quiet button--icon" :aria-label="unread ? `Inbox, ${unread} unread` : 'Inbox'"><Bell aria-hidden="true" /><span v-if="unread" class="unread" aria-hidden="true"></span></RouterLink>
           <details ref="menu" class="profile-menu" @keydown.esc.stop="dismissProfileMenu">
