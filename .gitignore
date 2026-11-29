@@ -15,7 +15,3 @@ test-results/
 # Local review artifacts
 .verification/
 /.impeccable/surfaces/
-
-# Local review artifacts
-.verification/
-/.impeccable/surfaces/
