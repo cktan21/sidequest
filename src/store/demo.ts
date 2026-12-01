@@ -8,6 +8,7 @@ import { database } from './database'
 import { makeBackup, parseBackup } from './backup'
 import { FIXTURE_REVISION } from '@/seed/revision'
 import { refreshDemoFixtures, refreshPrimaryDemoName } from './fixtures'
+import { refreshEventPosters } from '@/seed/posters'
 
 export const useDemoStore = defineStore('demo', () => {
   const state = shallowRef<DemoData>(createSeed())
@@ -26,7 +27,11 @@ export const useDemoStore = defineStore('demo', () => {
     storageError.value = ''
     initialising = (async () => {
       try {
-        state.value = await database.ensure(createSeed, (existing) => (existing.fixtureRevision ?? 1) < FIXTURE_REVISION && refreshDemoFixtures(existing, createSeed()))
+        state.value = await database.ensure(createSeed, (existing) => {
+          const fixturesChanged = (existing.fixtureRevision ?? 1) < FIXTURE_REVISION && refreshDemoFixtures(existing, createSeed())
+          const artworkChanged = refreshEventPosters(existing.events)
+          return fixturesChanged || artworkChanged
+        })
         wallTime.value = Date.now()
         if (!watching) {
           liveQuery(() => database.snapshots.get('demo')).subscribe({
@@ -70,6 +75,7 @@ export const useDemoStore = defineStore('demo', () => {
     const imported = parseBackup(raw)
     // Restoring a backup should not re-create notes or demo participation that were deliberately left out.
     refreshPrimaryDemoName(imported)
+    refreshEventPosters(imported.events)
     imported.fixtureRevision = FIXTURE_REVISION
     await database.replace(imported)
     state.value = imported

@@ -2,6 +2,7 @@ import { defaultPreferences, type Attendance, type CampusEvent, type Category, t
 import { enrichCommunity } from './communityV3'
 import { enrichKai } from './kaiV3'
 import { FIXTURE_REVISION, PRIMARY_DEMO_ID, PRIMARY_DEMO_NAME } from './revision'
+import { refreshEventPosters } from './posters'
 
 /** A fictional, resettable campus. Never represents university participation data. */
 export const SEED_NOW = '2026-11-12T02:00:00.000Z'
@@ -95,7 +96,7 @@ function makeEvents(): CampusEvent[] {
     const { video, captions, ...source } = original.find(e => e.id === sourceId)!
     const startAt = at(start)
     const endAt = new Date(Date.parse(startAt) + Date.parse(source.endAt) - Date.parse(source.startAt)).toISOString()
-    // The original promo art has its own date printed on it. Use the text-only promo for a different date.
+    // This session receives its own date-specific artwork after all fixture events have been assembled.
     return { ...source, id: `${FIXTURE_V2_PREFIX}e-${slug}`, title, startAt, endAt, checkInCode,
       repeatOf: source.repeatOf ?? source.id, poster: '', posterAlt: '' }
   })
@@ -277,5 +278,6 @@ export function createSeed(): DemoData {
   }
   enrichCommunity(data)
   enrichKai(data, SEED_IDS.primary, FIXTURE_V3_PREFIX)
+  refreshEventPosters(data.events)
   return data
 }

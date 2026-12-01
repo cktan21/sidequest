@@ -4,7 +4,7 @@ All events, organisers, people, registrations, histories and journal entries in 
 
 ## Original poster artwork
 
-The 26 portrait SVGs in `public/media/posters/` were authored for this project as vector compositions. No stock images, external logos, photographs, AI image-service outputs, traced illustrations or third-party SVG paths were used. The editable reproducible source is `src/seed/media/create-posters.py`. Each poster contains its own title, event date, organiser name, an accessible SVG description and the line “Student-run • Fictional demo event”. The same practical facts are available as ordinary text in the event model.
+All 90 seeded event sessions have their own portrait SVG in `public/media/posters/`. The 26 original compositions are retained; 64 additional event-specific illustrations use the same limited ink palette, flat cut-paper shapes, portrait layout, and typography. No stock images, external logos, photographs, AI image-service outputs, traced illustrations or third-party SVG paths were used. The editable reproducible source is `src/seed/media/create-posters.py` with the three `artwork_*.py` modules beside it. Each poster contains its own title, event date, organiser name, an accessible SVG description and the line “Student-run • Fictional demo event”. The same practical facts are available as ordinary text in the event model.
 
 | Poster files | Original visual composition |
 |---|---|
@@ -25,7 +25,9 @@ The 26 portrait SVGs in `public/media/posters/` were authored for this project a
 | `improv.svg` | Two overlapping “Yes” / “And” speech bubbles |
 | `zine-draft.svg` | A folded one-sheet zine with simple paper geometry |
 
-The 26 illustrated sessions have date- and title-specific SVG files. Recurring series share an illustration language. The extra fixture sessions use legible text-only cards rather than reusing artwork with a different printed date. SVGs use generic Arial/Helvetica/sans-serif font references; no font software is embedded in or copied with these assets. Application font files, if present elsewhere, have their own licences managed with the app shell.
+Every session, including past, recurring, cancelled, and draft events, has a date- and title-specific file. Added sessions have individual scenes: table-tennis paddles and a ball for returning serves; interlocking corrugated panels for cardboard joinery; a stitched tote strap; a first-week question list; a lantern and shadow; seed envelopes; and other objects and actions matched to each event. Recurring sessions have separately authored artwork and their actual session dates, rather than reusing a poster with an incorrect printed date. SVGs use generic Arial/Helvetica/sans-serif font references; no font software is embedded in or copied with these assets. Application font files, if present elsewhere, have their own licences managed with the app shell.
+
+The generator reads current event facts through `src/seed/media/export-posters.ts` and produces `src/seed/poster-manifest.ts` alongside the artwork. It fails if an event lacks an authored illustration or shares another event's poster path. New SVG metadata records the event ID and original source. On startup and backup import, `refreshEventPosters` fills empty image fields for unchanged seeded sessions. Existing custom posters, edited event facts, profiles, bookings, attendance, notes, and summaries are preserved; no demo reset or fixture version change is needed.
 
 Regenerate from the application directory:
 

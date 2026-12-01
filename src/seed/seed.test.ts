@@ -318,24 +318,21 @@ describe('the complete fictional campus fixture', () => {
     }
   })
 
-  it('uses text-only promos for V2 repeats and validates local posters and captions', () => {
+  it('uses a separate illustrated poster for every session and validates local captions', () => {
     const { events } = createSeed()
     const isNewRepeat = (id: string) => id.startsWith('demo-v2-e-')
     const date = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: 'short', year: 'numeric' })
     expect(events.filter(e => isNewRepeat(e.id))).toHaveLength(10)
+    expect(new Set(events.map(e => e.poster)).size).toBe(events.length)
     expect(events.filter(e => e.video).map(e => e.id).sort()).toEqual([SEED_IDS.primaryEvent, SEED_IDS.fullEvent].sort())
     for (const e of events) {
       if (isNewRepeat(e.id)) {
         expect(e.repeatOf, e.id).toBeTruthy()
-        expect(e.poster, e.id).toBe('')
         expect(e.video, e.id).toBeFalsy()
         expect(e.captions, e.id).toBeFalsy()
-      } else if (!e.id.startsWith(FIXTURE_V3_PREFIX) || e.poster) {
-        expect(e.poster, e.id).toMatch(/^\/media\/posters\/[a-z\d-]+\.svg$/)
-      } else {
-        expect(e.posterAlt, e.id).toBe('')
-        expect(e.summary.trim().length, e.id).toBeGreaterThan(0)
       }
+      expect(e.poster, e.id).toMatch(/^\/media\/posters\/[a-z\d-]+\.svg$/)
+      expect(e.posterAlt.trim().length, e.id).toBeGreaterThan(0)
       if (e.poster) {
         const path = resolve('public', e.poster.replace(/^\//, ''))
         expect(existsSync(path), e.poster).toBe(true)
