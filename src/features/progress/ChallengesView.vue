@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Award, Flag, Flame, LockKeyhole, ShieldCheck, Star } from 'lucide-vue-next'
+import { Flag, Flame, LockKeyhole, ShieldCheck, Star } from 'lucide-vue-next'
 import PersonAvatar from '@/components/PersonAvatar.vue'
 import { boardPeriod, studentNickname, studentProfileLink } from '@/domain/profileLinks'
 import { addDays, sgDate, sgWeek } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
 import CirclePanel from '../friends/CirclePanel.vue'
 import { areFriends } from '../friends/social'
-import { boardPreference, leaderboard, patches, previousSeasons, rankedAttendance, seasonAt, seasonScore, SEASON_LIMIT, streaks, verifiedAttendance, WEEKLY_LIMIT } from './selectors'
+import PatchEmblem from './PatchEmblem.vue'
+import { boardPreference, leaderboard, patches, patchRarityLabel, previousSeasons, rankedAttendance, seasonAt, seasonScore, SEASON_LIMIT, streaks, verifiedAttendance, WEEKLY_LIMIT } from './selectors'
 import type { BoardScope } from './selectors'
 
 const demo = useDemoStore()
@@ -55,7 +56,7 @@ const rows = computed(() => {
       weeklyStreak: showStreak ? streaks(verifiedAttendance(data, person.id, now), now).current : undefined,
       featured: featuredIds.flatMap(id => {
         const patch = earned.find(candidate => candidate.id === id)
-        return patch ? [{ id: patch.id, name: patch.name }] : []
+        return patch ? [{ id: patch.id, name: patch.name, rarity: patch.rarity }] : []
       }),
     }
   })
@@ -172,7 +173,7 @@ async function changeEnrollment(event: Event) {
                   </RouterLink>
                   <p v-if="row.weeklyStreak !== undefined" class="weekly-streak"><Flame aria-hidden="true" /> {{ row.weeklyStreak }}-week streak</p>
                   <ul v-if="row.featured.length" class="featured-patches" aria-label="Featured earned patches" role="list">
-                    <li v-for="patch in row.featured" :key="patch.id"><Award aria-hidden="true" /> {{ patch.name }}</li>
+                    <li v-for="patch in row.featured" :key="patch.id"><PatchEmblem :patch="patch" compact /> {{ patch.name }}<span class="sr-only">, {{ patchRarityLabel[patch.rarity] }}</span></li>
                   </ul>
                 </th>
                 <td class="points-cell"><span class="row-points"><Star aria-hidden="true" /> {{ row.points }}</span></td>
@@ -249,9 +250,9 @@ async function changeEnrollment(event: Event) {
 .nickname { display: block; margin-top: .15rem; color: var(--muted); font-size: .92rem; font-weight: 600; }
 .weekly-streak, .featured-patches { margin-top: .3rem; margin-inline-start: calc(var(--avatar-size) + var(--avatar-gap)); }
 .weekly-streak { display: flex; align-items: center; gap: .26rem; font-size: .88rem; font-weight: 650; line-height: 1.25; }
-.weekly-streak svg, .featured-patches svg { width: 1rem; height: 1rem; }
+.weekly-streak svg { width: 1rem; height: 1rem; }
 .featured-patches { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; padding: 0; margin-bottom: 0; }
-.featured-patches li { display: flex; align-items: center; gap: .25rem; padding: .19rem .38rem; border: 1px solid color-mix(in srgb, var(--ink) 52%, var(--coral)); border-radius: 5px; font-size: .84rem; line-height: 1.14; font-weight: 700; background: color-mix(in srgb, var(--paper) 55%, var(--coral)); }
+.featured-patches li { display: flex; align-items: center; gap: .3rem; padding: .16rem .38rem; border: 1px solid var(--control-line); border-radius: 5px; font-size: .875rem; line-height: 1.14; font-weight: 700; background: var(--paper); }
 .standings .points-cell { padding-inline-end: .85rem; text-align: end; }
 .row-points { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; font: 800 1.65rem/1 var(--font-display); }
 .row-points svg { color: var(--stamp-ink, var(--action)); width: 1rem; height: 1rem; }

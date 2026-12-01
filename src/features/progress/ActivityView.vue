@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Award, CalendarDays, Check, ChevronDown, Compass, Footprints, History, LockKeyhole, MapPin, Ticket, UsersRound } from 'lucide-vue-next'
-import { addDays, sgDate } from '@/domain/time'
+import { Award, Check, ChevronDown, History, LockKeyhole, Ticket } from 'lucide-vue-next'
+import { sgDate } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
-import { attendanceHistory, categoryBreakdown, firstTwoProgress, FIRST_TWO_TARGET, patches, repeatAttendance, seasonAt, SEASON_LIMIT, seasonScore, setFirstTwoGoal, streaks, verifiedAttendance } from './selectors'
+import PatchEmblem from './PatchEmblem.vue'
+import { attendanceHistory, categoryBreakdown, firstTwoProgress, FIRST_TWO_TARGET, patches, patchRarityLabel, repeatAttendance, seasonAt, SEASON_LIMIT, seasonScore, setFirstTwoGoal, showcasePatches, streaks, verifiedAttendance } from './selectors'
 
 const demo = useDemoStore()
 const records = computed(() => verifiedAttendance(demo.data, demo.person.id, demo.now))
@@ -12,15 +13,20 @@ const repeats = computed(() => repeatAttendance(records.value))
 const runs = computed(() => streaks(records.value, demo.now))
 const season = computed(() => seasonAt(demo.now))
 const points = computed(() => seasonScore(demo.data, demo.person.id, season.value, demo.now))
-const collection = computed(() => patches(demo.data, demo.person.id, demo.now))
+const collection = computed(() => showcasePatches(patches(demo.data, demo.person.id, demo.now)).sort((a, b) => Number(b.earned) - Number(a.earned)))
 const earned = computed(() => collection.value.filter((patch) => patch.earned).length)
+const editionEvents = computed(() => new Map(demo.data.events.filter(({ status }) => status === 'published').map((event) => [event.id, event])))
+const editionState = (eventId: string) => {
+  const event = editionEvents.value.get(eventId)
+  if (!event) return 'Edition unavailable'
+  return Date.parse(event.endAt) <= Date.parse(demo.now) ? 'Past edition' : 'Event edition'
+}
 const goal = computed(() => demo.data.goals.find((entry) => entry.personId === demo.person.id && entry.active))
 const goalProgress = computed(() => goal.value ? firstTwoProgress(records.value, goal.value) : 0)
 const busy = ref(false)
 const error = ref('')
 const feedback = ref('')
 
-const patchIcons = { 'first-step': Footprints, rhythm: Ticket, 'three-week': CalendarDays, explorer: Compass, 'familiar-face': MapPin, together: UsersRound }
 const statusLabels = { confirmed: 'Attendance confirmed', pending: 'Awaiting confirmation', corrected: 'Attendance corrected' }
 const timeline = computed(() => attendanceHistory(demo.data, demo.person.id, demo.now).reverse().map((record) => ({
   record,
@@ -135,16 +141,20 @@ async function changePatchSharing(event: Event) {
         <section class="patch-section" aria-labelledby="patch-title">
           <div class="section-head">
             <h2 id="patch-title"><Award aria-hidden="true" /> Patch collection</h2>
-            <p class="muted">{{ earned }} of {{ collection.length }} earned. Patches never change your points or event access.</p>
+            <p class="muted">{{ earned }} collected. Rarity describes the patch, not its value. Patches don’t change points or event access.</p>
           </div>
           <div class="patch-sheet panel" :class="{ 'motion-off': demo.person.preferences.reducedMotion }">
             <details v-for="patch in collection" :key="patch.id" class="patch" :class="{ 'patch--earned': patch.earned }">
               <summary>
-                <span class="patch-pin" aria-hidden="true"><component :is="patchIcons[patch.id]" :size="20" /></span>
-                <span class="patch-name"><strong>{{ patch.name }}</strong><small>{{ patch.earned ? 'Earned' : `${patch.progress} of ${patch.target} ${patch.unit}` }}</small></span>
+                <PatchEmblem class="patch-pin" :patch="patch" :earned="patch.earned" />
+                <span class="patch-name">
+                  <strong>{{ patch.name }}</strong>
+                  <small>{{ patchRarityLabel[patch.rarity] }} · {{ patch.earned ? (patch.kind === 'Creator credit' ? 'Credited' : 'Earned') : patch.editionEventId ? editionState(patch.editionEventId) : `${patch.progress} of ${patch.target} ${patch.unit}` }}</small>
+                </span>
                 <ChevronDown :size="16" class="patch-chevron" aria-hidden="true" />
               </summary>
               <p>{{ patch.criteria }}</p>
+              <RouterLink v-if="patch.editionEventId && editionEvents.has(patch.editionEventId)" :to="`/events/${encodeURIComponent(patch.editionEventId)}`" class="text-link edition-link">View edition event</RouterLink>
             </details>
           </div>
           <label class="share-patches">
@@ -199,15 +209,14 @@ async function changePatchSharing(event: Event) {
 .stub-links { display: flex; flex-wrap: wrap; column-gap: .85rem; }
 .patch-sheet { padding: 0 .7rem; }
 .patch:not(:last-child) { border-bottom: 1px solid var(--line); }
-.patch summary { display: grid; grid-template-columns: 2.35rem 1fr 1rem; align-items: center; min-height: 58px; gap: .55rem; padding: .3rem .15rem; cursor: pointer; list-style: none; }
+.patch summary { display: grid; grid-template-columns: auto minmax(0,1fr) 1rem; align-items: center; min-height: 70px; gap: .55rem; padding: .3rem .15rem; cursor: pointer; list-style: none; }
 .patch summary::-webkit-details-marker { display: none; }
 .patch summary:hover .patch-name strong { text-decoration: underline; }
-.patch-pin { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; color: var(--muted); border-radius: 45% 45% 42% 42%; border: 1px dashed var(--control-line); }
-.patch--earned .patch-pin { color: var(--ink); background: var(--coral); border-color: var(--ink); }
 .patch-name, .patch-name small { display: block; }
 .patch-name small { color: var(--muted); }
 .patch[open] .patch-chevron { transform: rotate(180deg); }
-.patch p { margin: 0; padding: 0 .2rem .75rem 3.05rem; }
+.patch p { margin: 0; padding: 0 .2rem .65rem 4.45rem; }
+.edition-link { display:inline-flex; align-items:center; min-height:44px; margin-inline-start:4.45rem; }
 .patch--earned[open] .patch-pin { animation: pin-reveal 180ms ease-out; }
 @keyframes pin-reveal { from { transform: rotate(-6deg) scale(.93); } }
 .motion-off .patch--earned[open] .patch-pin { animation: none; }

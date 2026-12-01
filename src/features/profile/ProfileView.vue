@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Clapperboard, Compass, Footprints, ImagePlus, LockKeyhole, MapPin, Pencil, Pin, PinOff, Ticket, UserRoundCheck, UserRoundPlus, UsersRound } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Clapperboard, ImagePlus, LockKeyhole, Pencil, Pin, PinOff, Ticket, UserRoundCheck, UserRoundPlus } from 'lucide-vue-next'
 import PersonAvatar from '@/components/PersonAvatar.vue'
 import OrganiserBadge from '@/components/OrganiserBadge.vue'
 import { prepareAvatar } from '@/domain/avatar'
@@ -11,7 +11,8 @@ import { useDemoStore } from '@/store/demo'
 import { addFriend, removeFriend } from '@/features/friends/social'
 import { useSocialAction } from '@/features/friends/useSocialAction'
 import { privateEntries } from '@/features/journal/journal'
-import type { PatchId } from '@/features/progress/selectors'
+import PatchEmblem from '@/features/progress/PatchEmblem.vue'
+import { patchRarityLabel, type PatchId } from '@/features/progress/selectors'
 import { FEATURED_PATCH_LIMIT, PROFILE_BIO_LIMIT, PROFILE_NAME_LIMIT, PROFILE_NICKNAME_LIMIT, profileDetails, toggleFeaturedPatch, updateProfile } from './profile'
 
 const route = useRoute()
@@ -63,7 +64,6 @@ const removeButton = ref<HTMLButtonElement>()
 const keepButton = ref<HTMLButtonElement>()
 const confirmingRemoval = ref(false)
 const { busy: socialBusy, error: socialError, message: socialMessage, run } = useSocialAction()
-const icons = { 'first-step': Footprints, rhythm: Ticket, 'three-week': CalendarDays, explorer: Compass, 'familiar-face': MapPin, together: UsersRound }
 const editing = ref(false)
 const editButton = ref<HTMLButtonElement>()
 const nameField = ref<HTMLInputElement>()
@@ -202,7 +202,7 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
           <div v-if="access.patches" class="cover-badges">
             <h2>Pinned badges</h2>
             <ul v-if="pinned.length" class="pinned-list">
-              <li v-for="badge in pinned" :key="badge.id"><component :is="icons[badge.id]" aria-hidden="true" />{{ badge.name }}</li>
+              <li v-for="badge in pinned" :key="badge.id"><PatchEmblem :patch="badge" compact />{{ badge.name }}<span class="sr-only">, {{ patchRarityLabel[badge.rarity] }}</span></li>
             </ul>
             <p v-else>{{ access.own ? 'Choose an earned badge below to pin it to your profile.' : 'No badges pinned yet.' }}</p>
           </div>
@@ -298,15 +298,18 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
         <template v-if="details.collected">
           <ul v-if="details.collected.length" class="patch-list" :class="{ 'badge-options': access.own }">
             <li v-for="badge in details.collected" :key="badge.id">
-              <button v-if="access.own" class="patch-row" type="button" :disabled="saving" :aria-pressed="pinnedIds.has(badge.id)" @click="pinBadge(badge.id)">
-                <span class="badge-mark"><component :is="icons[badge.id]" aria-hidden="true" /></span>
-                <span><strong>{{ badge.name }}</strong><small class="patch-criteria">{{ badge.criteria }}</small><small class="pin-label">{{ pinnedIds.has(badge.id) ? 'Pinned' : 'Pin badge' }}</small></span>
-                <component :is="pinnedIds.has(badge.id) ? PinOff : Pin" class="pin-action" aria-hidden="true" />
-              </button>
-              <div v-else class="patch-row">
-                <span class="badge-mark"><component :is="icons[badge.id]" aria-hidden="true" /></span>
-                <div><strong>{{ badge.name }}</strong><p class="patch-criteria">{{ badge.criteria }}</p></div>
-              </div>
+              <component :is="access.own ? 'button' : 'div'" class="patch-row" :data-rarity="badge.rarity"
+                :type="access.own ? 'button' : undefined" :disabled="access.own ? saving : undefined"
+                :aria-pressed="access.own ? pinnedIds.has(badge.id) : undefined" @click="access.own && pinBadge(badge.id)">
+                <PatchEmblem :patch="badge" />
+                <span class="patch-copy">
+                  <strong>{{ badge.name }}</strong>
+                  <small class="patch-tier">{{ patchRarityLabel[badge.rarity] }}<template v-if="badge.kind !== 'Milestone'"> · {{ badge.kind }}</template></small>
+                  <small class="patch-criteria">{{ badge.criteria }}</small>
+                  <small v-if="access.own" class="pin-label">{{ pinnedIds.has(badge.id) ? 'Pinned' : 'Pin badge' }}</small>
+                </span>
+                <component v-if="access.own" :is="pinnedIds.has(badge.id) ? PinOff : Pin" class="pin-action" aria-hidden="true" />
+              </component>
             </li>
           </ul>
           <p v-else-if="access.own" class="empty">Organiser-confirmed attendance earns your first badge. <RouterLink to="/discover">Find an event</RouterLink>.</p>
@@ -363,8 +366,7 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
 .cover-badges h2 { font-size:1.36rem; margin-bottom:.62rem; }
 .cover-badges p { color:#e3f0e7; }
 .pinned-list { display:flex; flex-wrap:wrap; gap:.46rem; list-style:none; margin:0; padding:0; }
-.pinned-list li { display:flex; align-items:center; gap:.35rem; font-weight:700; font-size:.86rem; padding:.4rem .55rem; background:#f6e8ce; color:#173b30; border-radius:5px; }
-.pinned-list li:nth-child(2n) { background:#f3baaa; color:#4d2b25; }
+.pinned-list li { display:flex; align-items:center; gap:.35rem; font-weight:700; font-size:.875rem; padding:.3rem .55rem; background:var(--paper); color:var(--ink); border-radius:5px; }
 .memory-desk,.visitor-desk { padding:.27rem 0 0; min-width:0; }
 .memory-privacy,.private-state { display:flex; align-items:flex-start; gap:.45rem; color:var(--muted); }
 .memory-privacy { max-width:52ch; margin:.65rem 0 .95rem; }
@@ -398,13 +400,13 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
 .patch-list,.activity-list ul { list-style:none; padding:0; margin:.6rem 0 0; }
 .patch-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1.25rem; }
 .patch-list li,.activity-list li { border-bottom:1px solid var(--line); }
-.patch-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.7rem; padding:.75rem .2rem; text-align:left; }
-button.patch-row { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; width:100%; min-height:64px; border:0; background:none; }
-button.patch-row:hover:not(:disabled) { color:var(--action); }
-.patch-criteria,.pin-label { display:block; color:var(--muted); line-height:1.35; }
+.patch-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:clamp(.55rem,1.5vw,1rem); width:100%; min-height:5.5rem; padding:.85rem .2rem; text-align:left; }
+button.patch-row { grid-template-columns:auto minmax(0,1fr) auto; border:0; background:none; }
+button.patch-row:hover:not(:disabled) strong { text-decoration:underline; text-underline-offset:.2em; }
+.patch-copy strong { display:block; font-size:1rem; line-height:1.23; }
+.patch-tier,.patch-criteria,.pin-label { display:block; color:var(--muted); line-height:1.32; }
+.patch-tier { margin-block:.12rem .23rem; font-weight:750; }
 .pin-label { color:var(--action); margin-top:.28rem; font-weight:700; }
-.badge-mark { display:grid; place-items:center; width:2.25rem; aspect-ratio:1; border-radius:50%; background:#f6dece; color:#66382b; }
-.badge-options [aria-pressed=true] .badge-mark { background:var(--coral); color:var(--ink); }
 .pin-action,.profile-status { color:var(--action); }
 .activity-group { margin-top:1.05rem; }
 .activity-group + .activity-group { margin-top:1.65rem; }

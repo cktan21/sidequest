@@ -3,6 +3,7 @@ import type { Attendance, CampusEvent, Category, DemoData, Goal, Person } from '
 import { addDays, sgWeek } from '@/domain/time'
 import { getCapacity, getOverlappingRegistrations, getWaitlist, isLiveOffer } from '../booking/selectors'
 import { fitsAvailability, isUpcoming } from '../discover/discovery'
+import { PRIMARY_DEMO_ID } from '@/seed/revision'
 
 const WEEK = 7 * 86_400_000
 const SEASON_WEEKS = 4
@@ -128,38 +129,76 @@ export function repeatAttendance(records: Attendance[]) {
 }
 
 export type PatchId = 'first-step' | 'rhythm' | 'three-week' | 'explorer' | 'familiar-face' | 'together'
+  | 'lantern-shadows' | 'rooftop-premiere' | 'nowhere-postcard' | 'field-notes' | 'community-pitch' | 'event-maker' | 'sidequest-creator'
+export type PatchRarity = 'common' | 'rare' | 'limited' | 'signature'
+export type PatchKind = 'Milestone' | 'Special event' | 'Unique opportunity' | 'Organiser' | 'Creator credit'
+
+export const patchRarityLabel: Record<PatchRarity, string> = { common: 'Common', rare: 'Rare', limited: 'Limited edition', signature: 'Signature' }
+const rarityOrder: Record<PatchRarity, number> = { common: 0, rare: 1, limited: 2, signature: 3 }
+
 export interface Patch {
   id: PatchId
   name: string
   criteria: string
+  rarity: PatchRarity
+  kind: PatchKind
   unit: string
   progress: number
   target: number
   earned: boolean
   earnedEventId?: string
+  editionEventId?: string
 }
 
-type PatchDefinition = Pick<Patch, 'id' | 'name' | 'criteria' | 'unit' | 'target'>
+type PatchDefinition = Omit<Patch, 'progress' | 'earned' | 'earnedEventId'>
 const patchDefinitions: PatchDefinition[] = [
-  { id: 'first-step', name: 'First Step', criteria: 'Attend one event with organiser confirmation.', unit: 'event', target: 1 },
-  { id: 'rhythm', name: 'Finding Your Rhythm', criteria: 'Attend three different event sessions.', unit: 'events', target: 3 },
-  { id: 'three-week', name: 'Three-Week Run', criteria: 'Attend at least once in each of three consecutive Singapore weeks.', unit: 'weeks', target: 3 },
-  { id: 'explorer', name: 'Campus Explorer', criteria: 'Attend events in three different primary categories.', unit: 'categories', target: 3 },
-  { id: 'familiar-face', name: 'Familiar Face', criteria: 'Attend three different event sessions run by the same organiser.', unit: 'sessions', target: 3 },
-  { id: 'together', name: 'Together', criteria: 'Make accepted plans with the same friend and both attend two different sessions.', unit: 'shared sessions', target: 2 },
+  { id: 'first-step', name: 'First Step', criteria: 'Attend one event with organiser confirmation.', rarity: 'common', kind: 'Milestone', unit: 'event', target: 1 },
+  { id: 'rhythm', name: 'Finding Your Rhythm', criteria: 'Attend three different event sessions.', rarity: 'common', kind: 'Milestone', unit: 'events', target: 3 },
+  { id: 'three-week', name: 'Three-Week Run', criteria: 'Attend at least once in each of three consecutive Singapore weeks.', rarity: 'rare', kind: 'Milestone', unit: 'weeks', target: 3 },
+  { id: 'explorer', name: 'Campus Explorer', criteria: 'Attend events in three different primary categories.', rarity: 'rare', kind: 'Milestone', unit: 'categories', target: 3 },
+  { id: 'familiar-face', name: 'Familiar Face', criteria: 'Attend three different event sessions run by the same organiser.', rarity: 'rare', kind: 'Milestone', unit: 'sessions', target: 3 },
+  { id: 'together', name: 'Together', criteria: 'Make accepted plans with the same friend and both attend two different sessions.', rarity: 'rare', kind: 'Milestone', unit: 'shared sessions', target: 2 },
+  { id: 'lantern-shadows', name: 'Lantern Keeper', criteria: 'Have your attendance confirmed at Lantern shadows.', rarity: 'limited', kind: 'Special event', unit: 'session', target: 1, editionEventId:'demo-v3-campus-e-lantern-shadows' },
+  { id: 'rooftop-premiere', name: 'After the Credits', criteria: 'Have your attendance confirmed at the Roof / frame student film screening.', rarity: 'limited', kind: 'Special event', unit: 'session', target: 1, editionEventId:'e-rooftop-film' },
+  { id: 'nowhere-postcard', name: 'Postmark: Nowhere', criteria: 'Have your attendance confirmed at A postcard for nowhere.', rarity: 'limited', kind: 'Special event', unit: 'session', target: 1, editionEventId:'e-riso-02' },
+  { id: 'field-notes', name: 'Field Notes', criteria: 'Have your attendance confirmed at Underpass field notes.', rarity: 'rare', kind: 'Unique opportunity', unit: 'session', target: 1, editionEventId:'demo-v3-campus-e-underpass-fieldnotes' },
+  { id: 'community-pitch', name: 'Ninety Seconds', criteria: 'Have your attendance confirmed at Your project in ninety seconds.', rarity: 'rare', kind: 'Unique opportunity', unit: 'session', target: 1, editionEventId:'demo-v3-campus-e-community-in-90' },
+  { id: 'event-maker', name: 'Host’s Mark', criteria: 'As a demo organiser, confirm a participant’s attendance at one of your group’s completed events.', rarity: 'rare', kind: 'Organiser', unit: 'session hosted', target: 1 },
+  { id: 'sidequest-creator', name: 'SideQuest Creator', criteria: 'Credits the creator of this SideQuest demo. This is not an attendance award.', rarity: 'signature', kind: 'Creator credit', unit: 'credit', target: 1 },
 ]
+
+export function showcasePatches(collection: Patch[]): Patch[] {
+  return [...collection].sort((a, b) => rarityOrder[b.rarity] - rarityOrder[a.rarity])
+}
 
 export function patches(data: DemoData, personId: string, now: string): Patch[] {
   const records = verifiedAttendance(data, personId, now)
-  const results = new Map<PatchId, Patch>(patchDefinitions.map((definition) => [definition.id, { ...definition, progress: 0, earned: false }]))
-  function update(id: PatchId, progress: number, record: Attendance) {
+  const person = data.people.find((candidate) => candidate.id === personId)
+  const definitions = patchDefinitions.filter(({ id }) => id === 'sidequest-creator' ? person?.id === PRIMARY_DEMO_ID
+    : id === 'event-maker' ? person?.role === 'organiser' : true)
+  const results = new Map<PatchId, Patch>(definitions.map((patch) => [patch.id, { ...patch, progress: 0, earned: false }]))
+  const editionByEvent = new Map(definitions.flatMap(({ id, editionEventId }) => editionEventId ? [[editionEventId, id] as const] : []))
+  const asOf = Date.parse(now)
+  function update(id: PatchId, progress: number, eventId?: string) {
     const patch = results.get(id)!
     if (patch.earned) return
     patch.progress = Math.min(Math.max(patch.progress, progress), patch.target)
     if (patch.progress >= patch.target) {
       patch.earned = true
-      patch.earnedEventId = record.eventId
+      if (eventId) patch.earnedEventId = eventId
     }
+  }
+
+  if (results.has('sidequest-creator')) update('sidequest-creator', 1)
+  if (person?.role === 'organiser' && person.organiserId) {
+    const eligibleSessions = new Set(data.events.filter((event) => event.organiserId === person.organiserId &&
+      event.status === 'published' && Date.parse(event.endAt) <= asOf).map(({ id }) => id))
+    const confirmations = data.attendance.filter((record) => record.personId !== personId && eligibleSessions.has(record.eventId) &&
+      record.status === 'confirmed' && Date.parse(record.updatedAt) <= asOf &&
+      record.audit.some((entry) => entry.actorId === personId && entry.status === 'confirmed' && Date.parse(entry.at) <= asOf))
+    const first = confirmations.sort(compareAttendance).find((record) =>
+      verifiedAttendance(data, record.personId, now).some(({ id }) => id === record.id))
+    if (first) update('event-maker', 1, first.eventId)
   }
 
   // Collect actual joint attendance only after an invitation and its matching shared plan are accepted.
@@ -189,23 +228,25 @@ export function patches(data: DemoData, personId: string, now: string): Patch[] 
   let lastWeek: number | undefined
   let run = 0
   records.forEach((record, index) => {
-    update('first-step', index + 1, record)
-    update('rhythm', index + 1, record)
+    update('first-step', index + 1, record.eventId)
+    update('rhythm', index + 1, record.eventId)
     byCategory.add(record.category)
-    update('explorer', byCategory.size, record)
+    update('explorer', byCategory.size, record.eventId)
     const organiserCount = (byOrganiser.get(record.organiserId) ?? 0) + 1
     byOrganiser.set(record.organiserId, organiserCount)
-    update('familiar-face', organiserCount, record)
+    update('familiar-face', organiserCount, record.eventId)
+    const edition = editionByEvent.get(record.eventId)
+    if (edition && Date.parse(record.updatedAt) <= asOf) update(edition, 1, record.eventId)
     const week = Date.parse(sgWeek(record.occurredAt))
     if (week !== lastWeek) {
       run = lastWeek !== undefined && week - lastWeek === WEEK ? run + 1 : 1
       lastWeek = week
     }
-    update('three-week', run, record)
+    update('three-week', run, record.eventId)
     for (const partner of partnersByEvent.get(record.eventId) ?? []) {
       const sharedCount = (byPartner.get(partner) ?? 0) + 1
       byPartner.set(partner, sharedCount)
-      update('together', sharedCount, record)
+      update('together', sharedCount, record.eventId)
     }
   })
   const streakPatch = results.get('three-week')!

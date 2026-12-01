@@ -1,7 +1,7 @@
 import { safeAvatar } from '@/domain/avatar'
 import type { CampusEvent, DemoData, Person } from '@/domain/model'
 import { areFriends, type SharedActivity } from '@/features/friends/social'
-import { patches, streaks, verifiedAttendance, type Patch, type PatchId } from '@/features/progress/selectors'
+import { patches, showcasePatches, streaks, verifiedAttendance, type Patch, type PatchId } from '@/features/progress/selectors'
 
 export const FEATURED_PATCH_LIMIT = 3
 export const PROFILE_NAME_LIMIT = 48
@@ -24,11 +24,12 @@ export function profileAccess(data: DemoData, viewerId: string, subject: Person)
   }
 }
 
-type ProfilePatch = Pick<Patch, 'id' | 'name' | 'criteria'>
+type ProfilePatch = Pick<Patch, 'id' | 'name' | 'criteria' | 'rarity' | 'kind'>
 type ProfileActivity = Omit<SharedActivity, 'event'> & { event: Pick<CampusEvent, 'id' | 'title' | 'venue'> }
 
 function earnedPatches(data: DemoData, personId: string, now: string): ProfilePatch[] {
-  return patches(data, personId, now).filter((patch) => patch.earned).map(({ id, name, criteria }) => ({ id, name, criteria }))
+  return showcasePatches(patches(data, personId, now).filter((patch) => patch.earned))
+    .map(({ id, name, criteria, rarity, kind }) => ({ id, name, criteria, rarity, kind }))
 }
 
 function selectPinned(person: Person, collected: ProfilePatch[]) {

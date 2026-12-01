@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Award, Bookmark, BookOpen, Check, CircleCheck, Clock3, Ticket } from 'lucide-vue-next'
+import { Bookmark, BookOpen, Check, CircleCheck, Clock3, Ticket } from 'lucide-vue-next'
 import { useRoute } from 'vue-router'
 import { sgDate, sgDateTime, sgWeek } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
 import EventStrip from '../discover/EventStrip.vue'
-import { attendanceHistory, firstTwoProgress, FIRST_TWO_TARGET, patches, rankedAttendance, seasonAt, suggestNextEvent, verifiedAttendance } from './selectors'
+import PatchEmblem from './PatchEmblem.vue'
+import { attendanceHistory, firstTwoProgress, FIRST_TWO_TARGET, patches, patchRarityLabel, rankedAttendance, seasonAt, showcasePatches, suggestNextEvent, verifiedAttendance } from './selectors'
 
 const demo = useDemoStore()
 const route = useRoute()
@@ -20,7 +21,7 @@ const attendance = computed(() => confirmed.value ?? attendanceHistory(demo.data
 const host = computed(() => demo.data.organisers.find((entry) => entry.id === attendance.value?.organiserId)?.name)
 const correction = computed(() => attendance.value?.status === 'corrected' ? [...attendance.value.audit].reverse().find((entry) => entry.status === 'corrected')?.reason : undefined)
 const scored = computed(() => Boolean(confirmed.value && seasonAt(confirmed.value.occurredAt).number > 0 && rankedAttendance(records.value).some((record) => record.eventId === eventId.value)))
-const newPatches = computed(() => confirmed.value ? patches(demo.data, demo.person.id, demo.now).filter((patch) => patch.earnedEventId === eventId.value) : [])
+const newPatches = computed(() => confirmed.value ? showcasePatches(patches(demo.data, demo.person.id, demo.now).filter((patch) => patch.earnedEventId === eventId.value)) : [])
 const firstTwo = computed(() => {
   if (!confirmed.value) return
   const goal = demo.data.goals.find((entry) => entry.personId === demo.person.id && entry.active)
@@ -101,7 +102,7 @@ async function toggleSave() {
       <section v-if="newPatches.length" class="unlocks" aria-labelledby="unlocks-title">
         <h2 id="unlocks-title">Patches earned here</h2>
         <ul>
-          <li v-for="patch in newPatches" :key="patch.id"><Award aria-hidden="true" /> {{ patch.name }}</li>
+          <li v-for="patch in newPatches" :key="patch.id"><PatchEmblem :patch="patch" compact /><span>{{ patch.name }}<small>{{ patchRarityLabel[patch.rarity] }}</small></span></li>
         </ul>
       </section>
 
@@ -150,7 +151,8 @@ async function toggleSave() {
 .receipt-status { background: var(--rail); border-inline-start: 1px dashed var(--control-line); border-radius: 0 var(--radius) var(--radius) 0; }
 .receipt-status p + p { margin-top: .45rem; }
 .unlocks ul { display: flex; flex-wrap: wrap; list-style: none; gap: .6rem; padding: 0; margin: .6rem 0 0; }
-.unlocks li { display: flex; align-items: center; gap: .45rem; color: var(--ink); background: var(--coral); border: 1px dashed var(--ink); border-radius: var(--radius); padding: .45rem .65rem; font-weight: 750; }
+.unlocks li { display:flex; align-items:center; gap:.55rem; color:var(--ink); background:var(--paper); border:1px dashed var(--control-line); border-radius:var(--radius); padding:.45rem .65rem; font-weight:750; }
+.unlocks li small { display:block; color:var(--muted); font-weight:550; line-height:1.2; }
 .next-event { display: grid; gap: .68rem; }
 .next-event .button-row { margin-top: .15rem; }
 .recap-foot { margin-top: -.15rem; }
