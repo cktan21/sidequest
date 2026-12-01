@@ -6,6 +6,7 @@ import { sgDateTime, sgTime } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
 import CalendarExport from '../calendar/CalendarExport.vue'
 import ArrivalPlanning from '../calendar/ArrivalPlanning.vue'
+import HostPreview from '../hosts/HostPreview.vue'
 import { acceptOffer, cancelRegistration, checkIn, declineOffer, refreshOffers, register } from './commands'
 import { getAttendance, getCapacity, getOverlappingRegistrations, getRegistration, getWaitlistPosition, isCheckInOpen, isLiveOffer } from './selectors'
 
@@ -51,7 +52,6 @@ const heading = computed(() => {
 const registerLabel = computed(() => props.event.screening ? 'Request a place' : capacity.value.isFull ? 'Join the waitlist' : 'Reserve my place')
 const releaseLabel = computed(() => registration.value?.status === 'waitlisted' ? 'Leave waitlist' : registration.value?.status === 'requested' ? 'Withdraw request' : 'Release my place')
 const lastBookingNotice = computed(() => [...demo.data.notices].reverse().find(row => row.personId === demo.person.id && row.eventId === props.event.id && ['offer', 'update'].includes(row.kind)))
-const contactLink = computed(() => host.value?.contact && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(host.value.contact) ? `mailto:${host.value.contact}` : undefined)
 
 watch([() => props.event.id, () => demo.person.id], () => {
   code.value = ''; error.value = ''; message.value = ''; cancelling.value = false
@@ -253,9 +253,7 @@ function submitCheckIn() {
     </div>
 
     <footer v-if="host" class="booking-host">
-      <p><strong>Your host: {{ host.name }}</strong></p>
-      <a v-if="contactLink" :href="contactLink">{{ host.contact }}</a>
-      <p v-else>{{ host.contact }}</p>
+      <HostPreview :organiser-id="host.id" :event-id="event.id" />
       <RouterLink v-if="isHost" class="button button--quiet" to="/organiser">Manage this session</RouterLink>
     </footer>
   </section>

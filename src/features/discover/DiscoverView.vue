@@ -16,8 +16,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { RouterLink, useRouter } from 'vue-router'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Clock3, Images, List, Search, SlidersHorizontal, Undo2, X } from 'lucide-vue-next'
 import { categories, type CampusEvent } from '@/domain/model'
-import { newId } from '@/domain/time'
+import { mediaUrl, newId } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
+import ExpandableImage from '@/components/ExpandableImage.vue'
 import EventStrip from './EventStrip.vue'
 import PosterImage from './PosterImage.vue'
 import PromoMedia from './PromoMedia.vue'
@@ -119,7 +120,7 @@ onMounted(() => {
   const id = router.resolve(forward).params.id
   const target = mode.value === 'posters'
     ? previous?.returnFocus === 'stage' ? stage.value : page.value?.querySelector<HTMLElement>('[data-view-event]')
-    : Array.from(page.value?.querySelectorAll<HTMLElement>('[data-discover-row]') ?? []).find(row => row.dataset.discoverRow === id)
+    : Array.from(page.value?.querySelectorAll<HTMLElement>('[data-discover-row]') ?? []).find(row => row.dataset.discoverRow === id)?.querySelector<HTMLAnchorElement>('a.discover-list__link')
   target?.focus({ preventScroll: true })
 })
 
@@ -366,9 +367,11 @@ function clearFilters() {
           <p role="status">{{ group.events.length }} {{ group.events.length === 1 ? 'event' : 'events' }}</p>
         </div>
         <ul v-if="group.events.length">
-          <li v-for="event in group.events" :key="event.id">
-            <RouterLink :to="detailLocation(event)" class="discover-list__link" :data-discover-row="event.id">
-              <PosterImage :event="event" thumbnail class="discover-list__thumb" />
+          <li v-for="event in group.events" :key="event.id" class="discover-list__row" :data-discover-row="event.id">
+            <ExpandableImage :src="event.poster ? mediaUrl(event.poster) : ''" :alt="event.posterAlt" :title="`${event.title} poster`" class="discover-list__thumb">
+              <PosterImage :event="event" thumbnail class="discover-list__thumb-image" />
+            </ExpandableImage>
+            <RouterLink :to="detailLocation(event)" class="discover-list__link">
               <div class="discover-list__info">
                 <h3>{{ event.title }}</h3>
                 <p><time :datetime="event.startAt">{{ eventTimeLabel(event) }}</time></p>
@@ -446,10 +449,13 @@ function clearFilters() {
 .discover-list__heading p { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .discover-list ul { padding: 0; margin: 0; list-style: none; border-block: 1px solid var(--line); }
 .discover-list li + li { border-top: 1px solid var(--line); }
-.discover-list__link { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .65rem .25rem; color: var(--ink); text-decoration: none; }
-.discover-list__link:hover { background: var(--paper); color: var(--action); }
+.discover-list__row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; gap: .75rem; padding: .65rem .25rem; }
+.discover-list__row:hover { background: var(--paper); }
+.discover-list__link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-self: stretch; align-items: center; gap: .75rem; min-width: 0; color: var(--ink); text-decoration: none; }
+.discover-list__link:hover { color: var(--action); }
 .discover-list__thumb { width: 3.5rem; height: 4.25rem; border-radius: calc(var(--radius) / 2); }
-[data-discover-group='past'] .discover-list__thumb { filter: grayscale(1); }
+.discover-list__thumb-image { width: 100%; height: 100%; border-radius: inherit; }
+[data-discover-group='past'] .discover-list__thumb-image { filter: grayscale(1); }
 .discover-list__info h3 { margin: 0 0 .15rem; font: 700 1.3rem/1.05 var(--font-display); overflow-wrap: anywhere; }
 .discover-list__info p { margin: 0; font-size: .92rem; color: var(--muted); line-height: 1.25; }
 .discover-list__info .discover-list__labels { display: flex; flex-wrap: wrap; align-items: baseline; gap: .18rem .45rem; margin-top: .12rem; }
@@ -504,6 +510,6 @@ function clearFilters() {
   .discover-view-event { width: fit-content; justify-content: center; }
   .discover-browse-actions { justify-content: flex-start; gap: 1rem; }
   .discover-browse-actions .button:last-child { margin-left: 0; }
-  .discover-list__link { padding: .75rem; }
+  .discover-list__row { padding: .75rem; }
 }
 </style>

@@ -14,7 +14,7 @@ const router = useRouter()
 const menu = ref<HTMLDetailsElement>()
 const shellError = ref('')
 const nav = [
-  { path: '/discover', title: 'Discover', short: 'Discover', icon: Compass, also: ['/events/'] },
+  { path: '/discover', title: 'Discover', short: 'Discover', icon: Compass, also: ['/events/', '/hosts/'] },
   { path: '/calendar', title: 'Calendar', short: 'Calendar', icon: CalendarDays, also: [] },
   { path: '/friends', title: 'Friends', short: 'Friends', icon: UsersRound, also: ['/friends/'] },
   { path: '/challenges', title: 'Challenges', short: 'Challenges', icon: Trophy, also: [] },

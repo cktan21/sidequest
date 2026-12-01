@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Clock3, MapPin, Tag, Ticket, UsersRound } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
 import type { CampusEvent } from '@/domain/model'
 import { costLabel, durationLabel, eventTimeLabel } from './discovery'
 
 defineProps<{ event: CampusEvent; host: string }>()
+const route = useRoute()
 </script>
 
 <template>
@@ -22,7 +24,7 @@ defineProps<{ event: CampusEvent; host: string }>()
     </div>
     <div class="event-strip__host">
       <dt><UsersRound :size="16" aria-hidden="true" /><span class="sr-only">Host</span></dt>
-      <dd>{{ host }}</dd>
+      <dd><RouterLink :to="{ path: `/hosts/${event.organiserId}`, query: route.name === 'Event' ? { event: event.id } : {} }" :aria-label="`View ${host} host profile`">{{ host }}</RouterLink></dd>
     </div>
     <div class="event-strip__cost">
       <dt><Ticket :size="16" aria-hidden="true" /><span class="sr-only">Cost</span></dt>
@@ -51,6 +53,7 @@ defineProps<{ event: CampusEvent; host: string }>()
 .event-strip__time { grid-area: time; font-variant-numeric: tabular-nums; }
 .event-strip__venue { grid-area: venue; }
 .event-strip__host { grid-area: host; }
+.event-strip__host a { display: inline-flex; align-items: center; min-height: 44px; color: var(--action); text-underline-offset: .2em; }
 .event-strip__cost { grid-area: cost; font-weight: 650; }
 .event-strip__fee { margin-inline-end: .28rem; font-weight: 450; color: var(--muted); }
 .event-strip__welcome, .event-strip__duration { display: inline-block; margin-inline-start: .55rem; color: var(--muted); font-weight: 450; }

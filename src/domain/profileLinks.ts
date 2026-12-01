@@ -28,6 +28,10 @@ export function studentProfileLink(id: string, from?: ProfileSource, context: Pr
   return { name: 'Student profile', params: { id }, query: from ? { from, ...studentProfileBack(from, context).to.query } : undefined }
 }
 
+export function organiserProfileLink(id: string, organiserId: string, eventId?: string) {
+  return { name: 'Student profile', params: { id }, query: { from: 'host', host: organiserId, ...(eventId ? { event: eventId } : {}) } }
+}
+
 export function studentNickname(person: Pick<Person, 'nickname'>): string | undefined {
   return person.nickname?.trim() || undefined
 }

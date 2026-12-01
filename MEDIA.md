@@ -58,6 +58,10 @@ The macOS 27 SDK currently reports deprecation warnings for older AVFoundation w
 
 Profile portraits are authored inline vector illustrations in `src/components/PersonAvatar.vue`. A profile picture chosen by the user is cropped on-device and is not included in the app’s seed or shipped media.
 
+## Organiser profile pictures
+
+All 12 fictional organiser groups have a distinct original square SVG avatar in `public/media/hosts/`, reproducible with `python3 src/seed/media/create-host-avatars.py`. The images use the same flat print palette as the event posters and retain their important forms inside the circular profile crop. They are group illustrations, not photographs or official university marks: Paper Room uses printed shapes and a roller; Table Stories uses a table, cups and conversation; Open Lab uses thread and a stitched patch; the other groups have their own activity-specific composition. Each file has an accessible title, description, and original-artwork provenance metadata. No external artwork, embedded fonts, logos, or photographs are used. Named student hosts retain their individual profile portraits beside these group identities.
+
 ## Stable demo entry points
 
 `createSeed()` in `src/seed/index.ts` exports a fresh `DemoData` snapshot. `SEED_NOW` and `SEED_IDS` are also exported for integration tests. Reset anchors the data clock to **12 November 2026, 10:00 Singapore time** (`2026-11-12T02:00:00.000Z`), sets `changedAt` to `Date.now()`, and leaves `frozen: false`. The shared clock advances from that chosen instant; event dates do not shift with the machine's real calendar date.

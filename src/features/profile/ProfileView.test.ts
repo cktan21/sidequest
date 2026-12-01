@@ -13,10 +13,10 @@ const memoryEvent = 'demo-v2-e-pantry-evening'
 const allSharing = { shareStats: true, sharePatches: true, shareEvents: true }
 const noSharing = { shareStats: false, sharePatches: false, shareEvents: false, friendsBoard: false, campusBoard: false }
 const sharedLists = ['stats-list', 'patch-list', 'pinned-list', 'activity-list']
-const linkTargets = ['/friends', '/challenges', '/discover', '/activity', '/events/:id', '/journal', '/replay']
+const linkTargets = ['/friends', '/challenges', '/discover', '/activity', '/events/:id', '/hosts/:id', '/journal', '/replay']
 const EmptyView = { render: () => null }
 
-async function renderProfile(path: string, viewerId: string, preferences: Partial<Preferences>) {
+async function renderProfile(path: string, viewerId: string, preferences: Partial<Preferences>, subjectId: string = SEED_IDS.student) {
   const pinia = createPinia()
   const router = createRouter({
     history: createMemoryHistory(),
@@ -31,9 +31,9 @@ async function renderProfile(path: string, viewerId: string, preferences: Partia
   // Arrange the fresh in-memory seed before the view reads from the store; no storage connection is needed.
   data.activePersonId = viewerId
   data.clock.frozen = true
-  const subject = data.people.find(person => person.id === SEED_IDS.student)!
+  const subject = data.people.find(person => person.id === subjectId)!
   Object.assign(subject.preferences, preferences)
-  const recentMemory = data.journals.find(entry => entry.ownerId === subject.id && entry.eventId === memoryEvent)!
+  const recentMemory = data.journals.find(entry => entry.ownerId === subject.id && entry.eventId === memoryEvent) ?? data.journals[0]!
 
   await router.push(path)
   const html = await renderToString(app)
@@ -67,6 +67,28 @@ function expectBackLink(html: string, target: string, label: string) {
 }
 
 describe('ProfileView', () => {
+  it('shows named organisers with their organisation badge and host return link, without private data', async () => {
+    const hostId = 'demo-v3-campus-host-offcut'
+    const path = `/profiles/${hostId}?from=host&host=demo-v3-campus-o-offcut`
+    const { html, body, subject, recentMemory } = await renderProfile(path, SEED_IDS.primary, allSharing, hostId)
+    expect(body).toContain(subject.name)
+    expect(body).toContain('Organiser of')
+    expect(body).toContain('Offcut Studio')
+    expect(body).toContain('href="/hosts/demo-v3-campus-o-offcut"')
+    expect(body).toContain('Explore Offcut Studio events')
+    expectBackLink(html, '/hosts/demo-v3-campus-o-offcut', 'Back to Offcut Studio')
+    expectSharedLists(body, [])
+    expectVisitorPrivacy(body, recentMemory.takeaway)
+    expect(body).not.toContain('Add friend')
+  })
+
+  it('does not trust a mismatched organisation return context', async () => {
+    const hostId = 'demo-v3-campus-host-offcut'
+    const { html, body } = await renderProfile(`/profiles/${hostId}?from=host&host=o-table`, SEED_IDS.primary, noSharing, hostId)
+    expectBackLink(html, '/friends', 'Back to Friends')
+    expect(body).toContain('Offcut Studio')
+    expect(body).not.toContain('Organiser of <strong>Table Stories')
+  })
   it('renders the same student profile body regardless of entry source, changing only the Back link', async () => {
     const direct = await renderProfile(canonical, SEED_IDS.friend, allSharing)
     const friends = await renderProfile(`${canonical}?from=friends`, SEED_IDS.friend, allSharing)

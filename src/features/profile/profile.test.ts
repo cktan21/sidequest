@@ -12,8 +12,22 @@ describe('demo profile access', () => {
     expect(profileAccess(data, 'p-kai', amira)).toEqual({ own: false, identity: true, friend: false, stats: false, events: false, patches: false })
     expect(profileDetails(data, 'p-kai', amira, data.clock.at)).toMatchObject({ participation: null, activity: null, collected: null, pinned: null })
     const organiser = data.people.find((person) => person.role === 'organiser')!
-    expect(profileAccess(data, 'p-jules', organiser).identity).toBe(false)
+    expect(profileAccess(data, 'p-jules', organiser)).toEqual({ own: false, identity: true, friend: false, stats: false, events: false, patches: false })
     expect(profileAccess(data, organiser.id, organiser).identity).toBe(true)
+  })
+
+  it('exposes organiser identity without granting personal sharing or showing unassigned hosts', () => {
+    const data = createSeed()
+    const organiser = data.people.find(person => person.role === 'organiser')!
+    Object.assign(organiser.preferences, { shareStats: true, shareEvents: true, sharePatches: true })
+    data.friendships.push({ id: 'imported-host-friend', personIds: ['p-kai', organiser.id], at: data.clock.at })
+    const publicProfile = profileDetails(data, 'p-kai', organiser, data.clock.at)
+    expect(publicProfile.access.identity).toBe(true)
+    expect(publicProfile.participation).toBeNull()
+    expect(publicProfile.activity).toBeNull()
+    expect(publicProfile.collected).toBeNull()
+    organiser.organiserId = 'missing-group'
+    expect(profileAccess(data, 'p-kai', organiser).identity).toBe(false)
   })
 
   it('gates participation, event activity and patches independently for friends, not the owner', () => {

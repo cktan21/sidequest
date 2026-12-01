@@ -10,9 +10,10 @@ export const PROFILE_BIO_LIMIT = 220
 
 export function profileAccess(data: DemoData, viewerId: string, subject: Person) {
   const own = viewerId === subject.id
-  // The Friends directory already exposes demo student identities; board settings don't control that directory.
-  const identity = own || subject.role === 'student'
-  const friend = identity && !own && areFriends(data, viewerId, subject.id)
+  // Named team members have public identity; this does not expose their private participation or memories.
+  const publicOrganiser = subject.role === 'organiser' && data.organisers.some(organiser => organiser.id === subject.organiserId)
+  const identity = own || subject.role === 'student' || publicOrganiser
+  const friend = identity && !own && subject.role === 'student' && areFriends(data, viewerId, subject.id)
   return {
     own,
     identity,

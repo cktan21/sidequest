@@ -23,6 +23,7 @@ export const router = createRouter({
     {path:'/',redirect:'/discover'},
     {path:'/discover',name:'Discover',component:()=>import('./features/discover/DiscoverView.vue')},
     {path:'/events/:id',name:'Event',component:()=>import('./features/discover/EventView.vue')},
+    {path:'/hosts/:id',name:'Host profile',component:()=>import('./features/hosts/HostView.vue')},
     {path:'/calendar',name:'Calendar',component:()=>import('./features/calendar/CalendarView.vue')},
     {path:'/inbox',name:'Inbox',component:()=>import('./features/calendar/InboxView.vue')},
     {path:'/friends',name:'Friends',component:()=>import('./features/friends/FriendsView.vue')},

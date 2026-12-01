@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Clapperboard, Compass, Footprints, ImagePlus, LockKeyhole, MapPin, Pencil, Pin, PinOff, Ticket, UserRoundCheck, UserRoundPlus, UsersRound } from 'lucide-vue-next'
 import PersonAvatar from '@/components/PersonAvatar.vue'
+import OrganiserBadge from '@/components/OrganiserBadge.vue'
 import { prepareAvatar } from '@/domain/avatar'
 import { studentNickname, studentProfileBack } from '@/domain/profileLinks'
 import { sgDate, sgDateTime } from '@/domain/time'
@@ -18,13 +19,20 @@ const router = useRouter()
 const demo = useDemoStore()
 const profileId = computed(() => typeof route.params.id === 'string' ? route.params.id : undefined)
 const subject = computed(() => profileId.value === undefined ? demo.person : demo.data.people.find((person) => person.id === profileId.value))
+const organiser = computed(() => subject.value?.role === 'organiser' ? demo.data.organisers.find(organiser => organiser.id === subject.value?.organiserId) : undefined)
 const details = computed(() => subject.value ? profileDetails(demo.data, demo.person.id, subject.value, demo.now) : undefined)
 const access = computed(() => details.value?.access)
 const nickname = computed(() => subject.value ? studentNickname(subject.value) : undefined)
 const pinned = computed(() => details.value?.pinned ?? [])
 const pinnedIds = computed(() => new Set(pinned.value.map(({ id }) => id)))
 const entries = computed(() => subject.value && access.value?.own ? privateEntries(demo.data, subject.value.id) : [])
-const back = computed(() => studentProfileBack(route.query.from, route.query))
+const back = computed(() => {
+  if (route.query.from === 'host' && organiser.value && route.query.host === organiser.value.id) {
+    const eventId = typeof route.query.event === 'string' && demo.data.events.some(event => event.id === route.query.event && event.organiserId === organiser.value!.id && event.status !== 'draft') ? route.query.event : undefined
+    return { label: `Back to ${organiser.value.name}`, to: { path: `/hosts/${organiser.value.id}`, query: eventId ? { event: eventId } : {} } }
+  }
+  return studentProfileBack(route.query.from, route.query)
+})
 const title = ref<HTMLHeadingElement>()
 const activityGroups = computed(() => {
   const rows = details.value?.activity ?? []
@@ -186,7 +194,8 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
               <h1 id="profile-title" ref="title" tabindex="-1">{{ subject.name }}</h1>
               <p v-if="nickname" class="nickname">{{ nickname }}</p>
               <p v-if="subject.bio" class="bio">{{ subject.bio }}</p>
-              <span class="status relationship-badge"><UserRoundCheck v-if="access.friend" aria-hidden="true" />{{ access.own ? 'Your profile' : access.friend ? 'Your friend' : 'Demo student' }}</span>
+              <OrganiserBadge v-if="organiser" :organiser="organiser" linked class="profile-organiser-badge" />
+              <span v-else class="status relationship-badge"><UserRoundCheck v-if="access.friend" aria-hidden="true" />{{ access.own ? 'Your profile' : access.friend ? 'Your friend' : 'Demo student' }}</span>
             </div>
             <button v-if="access.own && !editing" ref="editButton" class="button cover-edit" type="button" @click="startEditing"><Pencil aria-hidden="true" /> Edit profile</button>
           </div>
@@ -223,7 +232,11 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
           <p v-else class="empty-memory">Nothing written yet. Save a moment you’d like to come back to.</p>
         </section>
         <section v-else class="visitor-desk" aria-labelledby="connection-title">
-          <h2 id="connection-title">{{ access.friend ? 'Make a plan together' : 'Connect on SideQuest' }}</h2>
+          <h2 id="connection-title">{{ organiser ? `Hosting with ${organiser.name}` : access.friend ? 'Make a plan together' : 'Connect on SideQuest' }}</h2>
+          <template v-if="organiser">
+            <p class="organiser-introduction">{{ organiser.bio }}</p>
+            <RouterLink class="button button--primary organiser-events-link" :to="`/hosts/${organiser.id}`">Explore {{ organiser.name }} events</RouterLink>
+          </template>
           <div v-if="canManageFriendship" ref="socialControls" class="button-row profile-links">
             <button v-if="!access.friend" class="button button--primary" type="button" :disabled="socialBusy" @click="changeFriendship(false)"><UserRoundPlus aria-hidden="true" /> Add friend</button>
             <template v-else>
@@ -340,6 +353,9 @@ const entryEvent = (id: string) => demo.data.events.find((event) => event.id ===
 .identity .nickname { color:#f3cdab; font-weight:700; font-size:1.15rem; margin-top:.35rem; overflow-wrap:anywhere; }
 .bio { max-width:48ch; color:#e3f0e7; margin-top:.38rem; overflow-wrap:anywhere; }
 .relationship-badge { margin-top:.65rem; color:var(--ink); }
+.profile-organiser-badge { margin-top: .75rem; }
+.organiser-introduction { margin-block: .75rem; color: var(--muted); }
+.organiser-events-link { margin-bottom: 1rem; }
 .relationship-badge svg { width:1rem; height:1rem; }
 .cover-edit { grid-column:1/-1; width:max-content; }
 .cover-edit:focus-visible { outline-color:var(--paper); }

@@ -3,6 +3,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Bookmark, Clock3, Link2, MapPin } from 'lucide-vue-next'
 import { useDemoStore } from '@/store/demo'
+import { mediaUrl } from '@/domain/time'
+import ExpandableImage from '@/components/ExpandableImage.vue'
 import BookingPanel from '../booking/BookingPanel.vue'
 import InviteButton from '../friends/InviteButton.vue'
 import EventStrip from './EventStrip.vue'
@@ -15,6 +17,9 @@ const router = useRouter()
 const event = computed(() => demo.data.events.find(candidate => candidate.id === route.params.id && candidate.status !== 'draft'))
 const host = computed(() => demo.data.organisers.find(candidate => candidate.id === event.value?.organiserId))
 const hostName = computed(() => host.value?.name || 'Student organiser')
+const fromHost = computed(() => typeof route.query.host === 'string' && route.query.host === event.value?.organiserId && !!host.value)
+const backTarget = computed(() => fromHost.value ? `/hosts/${host.value!.id}` : '/discover')
+const backLabel = computed(() => fromHost.value ? `Back to ${hostName.value}` : 'Back to Discover')
 const upcoming = computed(() => Boolean(event.value && isUpcoming(event.value, demo.now)))
 const saved = computed(() => demo.data.saves.some(save => save.personId === demo.person.id && save.eventId === event.value?.id))
 const saving = ref(false)
@@ -26,7 +31,7 @@ const title = ref<HTMLElement | null>(null)
 const manualLink = ref('')
 
 watch(title, element => {
-  if (window.history.state?.sidequestFromDiscover) element?.focus({ preventScroll: true })
+  if (window.history.state?.sidequestFromDiscover || window.history.state?.sidequestFromHost) element?.focus({ preventScroll: true })
 })
 
 watch([() => route.params.id, () => demo.person.id], () => {
@@ -35,10 +40,11 @@ watch([() => route.params.id, () => demo.person.id], () => {
   manualLink.value = ''
 })
 
-function backToDiscover(click: MouseEvent) {
+function backToSource(click: MouseEvent) {
   if (click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return
   const state = window.history.state
-  if (state?.sidequestFromDiscover && typeof state.back === 'string' && state.back.split('?')[0] === '/discover') {
+  const expectedSource = fromHost.value ? state?.sidequestFromHost : state?.sidequestFromDiscover
+  if (expectedSource && typeof state.back === 'string' && state.back.split(/[?#]/)[0] === backTarget.value) {
     click.preventDefault()
     router.back()
   }
@@ -109,9 +115,9 @@ async function shareEvent() {
 
 <template>
   <section class="sq-page event-page" aria-labelledby="event-title">
-    <RouterLink to="/discover" custom v-slot="{ href, navigate }">
-      <a class="event-back" :href="href" @click="backToDiscover($event); !$event.defaultPrevented && navigate($event)">
-        <ArrowLeft :size="17" aria-hidden="true" /> Back to Discover
+    <RouterLink :to="backTarget" custom v-slot="{ href, navigate }">
+      <a class="event-back" :href="href" @click="backToSource($event); !$event.defaultPrevented && navigate($event)">
+        <ArrowLeft :size="17" aria-hidden="true" /> {{ backLabel }}
       </a>
     </RouterLink>
 
@@ -132,7 +138,9 @@ async function shareEvent() {
             <h1 id="event-title" ref="title" class="page-heading" tabindex="-1">{{ event.title }}</h1>
             <p v-if="event.summary" class="lead event-header__summary">{{ event.summary }}</p>
           </div>
-          <PosterImage v-if="event.poster" :event="event" thumbnail class="event-thumbnail" />
+          <ExpandableImage v-if="event.poster" :src="mediaUrl(event.poster)" :alt="event.posterAlt" :title="`${event.title} poster`" class="event-thumbnail">
+            <PosterImage :event="event" thumbnail class="event-thumbnail__art" />
+          </ExpandableImage>
         </header>
         <EventStrip :event="event" :host="hostName" />
         <div class="event-arrival">
@@ -182,14 +190,6 @@ async function shareEvent() {
             <div v-if="event.serviceStatus !== 'not-applicable'"><dt>Community service hours</dt><dd>{{ event.serviceStatus === 'illustrative-approved' ? 'Illustrative approval for this demo only. A SideQuest attendance record is not official service accreditation.' : 'No approved service hours are advertised for this event.' }}</dd></div>
           </dl>
         </section>
-        <section aria-labelledby="event-host">
-          <h2 id="event-host">Meet the host</h2>
-          <p class="event-host-name">{{ hostName }}</p>
-          <p v-if="host?.bio" class="event-prose">{{ host.bio }}</p>
-          <p v-if="host?.contact" class="event-contact"><strong>Contact:</strong> {{ host.contact }}</p>
-          <p v-else class="muted">This organiser has not listed a contact.</p>
-          <p v-if="host?.verified" class="muted event-host-note">Organiser identity marked in this demo. This does not imply university endorsement.</p>
-        </section>
       </div>
     </div>
   </section>
@@ -204,6 +204,7 @@ async function shareEvent() {
 .event-header h1 { margin: 0 0 .28rem; line-height: 1.01; text-wrap: balance; overflow-wrap: anywhere; }
 .event-header p { margin: 0; max-width: 59ch; }
 .event-thumbnail { width: clamp(2.85rem, 12vw, 5.1rem); aspect-ratio: 4 / 5; border: 1px solid var(--line); border-radius: calc(var(--radius) / 2); }
+.event-thumbnail__art { width: 100%; height: 100%; }
 .event-arrival { display: grid; gap: .35rem; padding: .55rem 0 0; }
 .event-arrival p { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .45rem; margin: 0; line-height: 1.4; }
 .event-arrival p svg { color: var(--muted); margin-top: .09rem; }
@@ -224,10 +225,8 @@ async function shareEvent() {
 .event-prose, .event-details__facts dd { white-space: pre-line; overflow-wrap: anywhere; }
 .event-details__facts { display: grid; gap: .5rem; margin: 0; }
 .event-details__facts div { display: grid; gap: .1rem; grid-template-columns: minmax(0, 1fr); }
-.event-details__facts dt, .event-host-name { font-weight: 650; }
+.event-details__facts dt { font-weight: 650; }
 .event-details__facts dd { margin: 0; }
-.event-contact { overflow-wrap: anywhere; }
-.event-host-note { font-size: .93rem; }
 .event-cancel { margin: 0 0 .6rem; background: var(--danger-bg); color: var(--danger-ink); }
 .event-cancel p { margin: .15rem 0 0; }
 .event-empty { margin-top: .55rem; }
