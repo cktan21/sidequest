@@ -14,7 +14,7 @@ const clockField = ref('')
 const operation = ref<'import' | 'reset' | 'export' | undefined>()
 const file = ref<File>()
 const dialog = ref<HTMLDialogElement>()
-const confirmationTitle = computed(() => ({ import: 'Replace local demo data?', reset: 'Reset this demo?', export: 'Include private journal material?' })[operation.value ?? 'reset'])
+const confirmationTitle = computed(() => ({ import: 'Replace local demo data?', reset: 'Reset this demo?', export: 'Include journals and chat messages?' })[operation.value ?? 'reset'])
 
 const options = [
   { key: 'shareStats', label: 'Share statistics with friends', hint: PARTICIPATION_SHARING_DESCRIPTION },
@@ -57,7 +57,7 @@ function download(includePrivate = false) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
   failure.value = false
-  message.value = includePrivate ? 'Private backup exported. Keep the file somewhere safe.' : 'Demo backup exported without journals.'
+  message.value = includePrivate ? 'Private backup exported. Keep the file somewhere safe.' : 'Demo backup exported without journals or chat messages.'
 }
 
 function confirmAction(kind: NonNullable<typeof operation.value>) {
@@ -140,8 +140,8 @@ async function acceptAction() {
       <form method="dialog" class="stack">
         <h2 id="confirm-settings-title">{{ confirmationTitle }}</h2>
         <p v-if="operation === 'import'">Replace this browser’s whole demo with <strong>{{ file?.name }}</strong> if the backup passes validation. Export first to keep your current changes.</p>
-        <p v-else-if="operation === 'reset'">This removes your local edits, including journal entries if you made any, and restores the fictional profiles and starting clock.</p>
-        <p v-else>This file includes local journal entries, photos and recap drafts for all demo profiles. Store it privately; only share the ordinary export or a selected Replay.</p>
+        <p v-else-if="operation === 'reset'">This removes your local edits, including journal entries and chat messages, and restores the fictional profiles and starting clock.</p>
+        <p v-else>This file includes local journals, photos, recap drafts and event chat messages for all demo profiles. Store it privately; only share the ordinary export or a selected Replay.</p>
         <div class="button-row"><button class="button" value="cancel" autofocus>Go back</button><button class="button" :class="operation === 'export' ? 'button--primary' : 'button--danger'" type="button" @click="acceptAction">{{ operation === 'import' ? 'Replace demo data' : operation === 'reset' ? 'Reset local demo' : 'Download private backup' }}</button></div>
       </form>
     </dialog>

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { CalendarCheck, CheckCircle2, ClipboardCheck, Clock3, DoorOpen, Info, MapPin, Ticket, Users, XCircle } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
+import { CalendarCheck, CheckCircle2, ClipboardCheck, Clock3, DoorOpen, Info, ListChecks, MapPin, MessageCircle, Ticket, Users, XCircle } from 'lucide-vue-next'
 import type { CampusEvent, DemoData } from '@/domain/model'
-import { sgDateTime, sgTime } from '@/domain/time'
+import { currentTime, sgDateTime, sgTime } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
 import CalendarExport from '../calendar/CalendarExport.vue'
 import ArrivalPlanning from '../calendar/ArrivalPlanning.vue'
 import HostPreview from '../hosts/HostPreview.vue'
-import { acceptOffer, cancelRegistration, checkIn, declineOffer, refreshOffers, register } from './commands'
+import { cancelRegistration, checkIn, refreshOffers, register } from './commands'
+import { isBookingNotice } from './timeline'
+import { canUseEventChat } from '../chat/chat'
 import { getAttendance, getCapacity, getOverlappingRegistrations, getRegistration, getWaitlistPosition, isCheckInOpen, isLiveOffer } from './selectors'
 
 const props = defineProps<{ event: CampusEvent }>()
 const demo = useDemoStore()
+const route = useRoute()
 const busy = ref(false)
 const refreshing = ref(false)
 const error = ref('')
@@ -50,8 +54,14 @@ const heading = computed(() => {
   return 'Make this your next SideQuest'
 })
 const registerLabel = computed(() => props.event.screening ? 'Request a place' : capacity.value.isFull ? 'Join the waitlist' : 'Reserve my place')
-const releaseLabel = computed(() => registration.value?.status === 'waitlisted' ? 'Leave waitlist' : registration.value?.status === 'requested' ? 'Withdraw request' : 'Release my place')
-const lastBookingNotice = computed(() => [...demo.data.notices].reverse().find(row => row.personId === demo.person.id && row.eventId === props.event.id && ['offer', 'update'].includes(row.kind)))
+const eventContext = computed(() => ({
+  from: route.query.from === 'bookings' ? 'bookings' : 'event',
+  host: typeof route.query.host === 'string' ? route.query.host : undefined,
+}))
+const statusLink = computed(() => ({ name: 'Booking status', params: { id: props.event.id }, query: eventContext.value }))
+const chatLink = computed(() => ({ name: 'Event chat', params: { id: props.event.id }, query: eventContext.value }))
+const chatAvailable = computed(() => canUseEventChat(demo.data, demo.person.id, props.event.id, demo.now))
+const lastBookingNotice = computed(() => [...demo.data.notices].reverse().find(row => row.personId === demo.person.id && row.eventId === props.event.id && isBookingNotice(row)))
 
 watch([() => props.event.id, () => demo.person.id], () => {
   code.value = ''; error.value = ''; message.value = ''; cancelling.value = false
@@ -90,11 +100,15 @@ async function act(action: (draft: DemoData, personId: string, eventId: string, 
   if (busy.value) return
   const personId = demo.person.id
   const eventId = props.event.id
-  const now = demo.now
+  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  let failed = false
   busy.value = true
   error.value = ''; message.value = ''
   try {
-    await demo.write(draft => action(draft, personId, eventId, now))
+    await demo.write((draft) => {
+      if (draft.activePersonId !== personId) throw new Error('Your demo profile changed. Try again from your booking.')
+      return action(draft, personId, eventId, currentTime(draft.clock))
+    })
     if (personId === demo.person.id && eventId === props.event.id) {
       message.value = success
       cancelling.value = false
@@ -102,8 +116,18 @@ async function act(action: (draft: DemoData, personId: string, eventId: string, 
       await showOutcome()
     }
   } catch (reason) {
+    failed = true
     if (personId === demo.person.id && eventId === props.event.id) error.value = reason instanceof Error ? reason.message : 'We could not save that change. Please try again.'
-  } finally { busy.value = false }
+  } finally {
+    busy.value = false
+    await nextTick()
+    // Disabling a submit control can move focus to the document. Restore it after
+    // a failed write, but preserve any deliberate move to another control.
+    if (failed && personId === demo.person.id && eventId === props.event.id && trigger?.isConnected
+      && (document.activeElement === document.body || document.activeElement === trigger)) {
+      trigger.focus({ preventScroll: true })
+    }
+  }
 }
 
 function submitRegistration() {
@@ -114,7 +138,7 @@ function submitRegistration() {
     return row
   }, success).then(() => {
     if (message.value && registration.value?.status === 'waitlisted') message.value = 'You have joined the waitlist. No place is reserved yet.'
-    else if (message.value && registration.value?.status === 'offered') message.value = 'A place is available. Accept the offer below to reserve it.'
+    else if (message.value && registration.value?.status === 'offered') message.value = 'A place is available. Open your booking status to accept the offer.'
   })
 }
 
@@ -170,6 +194,10 @@ function submitCheckIn() {
     <template v-else-if="event.status !== 'cancelled'">
       <template v-if="registration?.status === 'confirmed'">
         <p class="status status--success"><Ticket aria-hidden="true" />Registered · one place reserved</p>
+        <div class="button-row">
+          <RouterLink class="button" :to="statusLink"><ListChecks aria-hidden="true" />View status</RouterLink>
+          <RouterLink v-if="chatAvailable" class="button" :to="chatLink"><MessageCircle aria-hidden="true" />Event chat</RouterLink>
+        </div>
         <div class="booking-line"><CalendarCheck aria-hidden="true" /><p><strong>{{ sgDateTime(event.startAt) }}</strong><br />Ends {{ sgTime(event.endAt) }} · Singapore time</p></div>
         <div class="booking-line"><MapPin aria-hidden="true" /><p>{{ event.venue }}</p></div>
         <div class="booking-arrival stack">
@@ -195,24 +223,17 @@ function submitCheckIn() {
       <template v-else-if="liveOffer">
         <p class="status status--warning"><Clock3 aria-hidden="true" />Offer awaiting your acceptance</p>
         <p>Accept by <strong>{{ sgDateTime(registration!.offeredUntil!) }} SGT</strong>. The place is held until then and passes to the next student if the offer expires.</p>
-        <p><strong>Who can join:</strong> {{ event.eligibility }}</p>
-        <div class="button-row">
-          <button class="button button--primary" :disabled="busy" @click="act(acceptOffer, 'Your place is reserved.')">{{ busy ? 'Saving…' : 'Accept my place' }}</button>
-          <button class="button button--quiet" :disabled="busy" @click="act(declineOffer, 'Offer declined. The next student can receive it.')">Decline offer</button>
-        </div>
+        <RouterLink class="button button--primary" :to="statusLink"><ListChecks aria-hidden="true" />View status</RouterLink>
       </template>
 
       <template v-else-if="registration?.status === 'requested'">
         <p class="status"><Clock3 aria-hidden="true" />{{ beforeStart ? 'Request pending' : 'Request not confirmed' }}</p>
-        <p>You do not have a reserved place yet. {{ beforeStart ? 'The organiser will review your eligibility and send an update to your inbox.' : 'Registration has closed. Contact the host about your request.' }}</p>
-        <RouterLink class="button button--quiet" to="/inbox">View inbox</RouterLink>
+        <p>You don’t have a reserved place yet. {{ beforeStart ? 'No action is needed while the organiser reviews your request.' : 'Registration has closed. Contact the host if you have a question about your request.' }}</p>
       </template>
 
       <template v-else-if="registration?.status === 'waitlisted' && beforeStart">
         <p class="status status--warning"><Users aria-hidden="true" />Waitlisted<span v-if="waitlistPosition"> · position {{ waitlistPosition }}</span></p>
-        <p>The session is full. We will send an offer to your inbox if a place opens. You must accept it before the deadline to reserve your place.</p>
-        <p class="muted">You are free to leave the waitlist at any time.</p>
-        <RouterLink class="button button--quiet" to="/inbox">View inbox</RouterLink>
+        <p>You don’t have a reserved place yet. If a seat opens, you can see and accept the offer in your booking status.</p>
       </template>
 
       <template v-else-if="canRegister">
@@ -220,7 +241,7 @@ function submitCheckIn() {
         <p v-else-if="registration && ['declined', 'cancelled'].includes(registration.status)" class="notice">{{ lastBookingNotice?.body || 'You do not have a reserved place for this session.' }}</p>
         <dl class="booking-facts">
           <div><dt>Who can join</dt><dd>{{ event.eligibility }}</dd></div>
-          <div><dt>Cost</dt><dd v-if="event.cost === 0">Free</dd><dd v-else>S${{ event.cost.toFixed(2) }} <span class="wide-copy">example fee · no payment in this demo</span><span class="compact-copy">demo fee · no payment</span></dd></div>
+          <div><dt>Cost</dt><dd v-if="event.cost === 0">Free</dd><dd v-else>S${{ event.cost.toFixed(2) }} example fee · no payment in this demo</dd></div>
           <div><dt>Places</dt><dd>{{ event.screening ? 'Organiser review required' : capacity.isFull ? 'Full · waitlist available' : `${capacity.available} available` }}</dd></div>
         </dl>
         <p v-if="event.screening">The host reviews requests before reserving a place. An approved request joins the waitlist if the session is full.</p>
@@ -241,15 +262,20 @@ function submitCheckIn() {
       </template>
     </template>
 
-    <div v-if="event.status === 'published' && !ended && registration && ['confirmed', 'requested', 'waitlisted'].includes(registration.status) && attendance?.status !== 'confirmed'" class="booking-release">
+    <div v-if="(attendance || registration?.status !== 'confirmed' || event.status === 'cancelled') && ((registration && !liveOffer) || chatAvailable)" class="button-row">
+      <RouterLink v-if="registration && !liveOffer" class="button" :to="statusLink"><ListChecks aria-hidden="true" />View status</RouterLink>
+      <RouterLink v-if="chatAvailable" class="button" :to="chatLink"><MessageCircle aria-hidden="true" />Event chat</RouterLink>
+    </div>
+
+    <div v-if="event.status === 'published' && !ended && registration?.status === 'confirmed' && attendance?.status !== 'confirmed'" class="booking-release">
       <div v-if="cancelling" class="stack">
-        <p><strong>{{ releaseLabel }}?</strong> {{ registration.status === 'confirmed' ? 'Your place may be offered to someone else. Any shared meeting plan will be cancelled.' : 'You can join again while registration is open, at the back of any waitlist.' }}</p>
+        <p><strong>Release my place?</strong> Your place may be offered to someone else. Any shared meeting plan will be cancelled.</p>
         <div class="button-row">
-          <button class="button button--danger" :disabled="busy" @click="act(cancelRegistration, 'Your registration has been released.')">{{ releaseLabel }}</button>
-          <button ref="keepButton" class="button button--quiet" :disabled="busy" @click="changeRelease(false)">Keep {{ registration.status === 'confirmed' ? 'my place' : 'my request' }}</button>
+          <button class="button button--danger" :disabled="busy" @click="act(cancelRegistration, 'Your registration has been released.')">Release my place</button>
+          <button ref="keepButton" class="button button--quiet" :disabled="busy" @click="changeRelease(false)">Keep my place</button>
         </div>
       </div>
-      <button v-else ref="releaseButton" class="button button--quiet" :disabled="busy" @click="changeRelease(true)">{{ releaseLabel }}</button>
+      <button v-else ref="releaseButton" class="button button--quiet" :disabled="busy" @click="changeRelease(true)">Release my place</button>
     </div>
 
     <footer v-if="host" class="booking-host">

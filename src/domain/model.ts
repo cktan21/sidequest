@@ -1,6 +1,15 @@
 export const categories = ['Arts', 'Sports', 'Volunteering', 'Culture', 'Skills', 'Career'] as const
 export type Category = (typeof categories)[number]
 export type RegistrationStatus = 'requested' | 'confirmed' | 'waitlisted' | 'offered' | 'declined' | 'cancelled'
+export const registrationTimelineKinds = [
+  'request-sent', 'waitlist-joined', 'approved', 'reservation-confirmed', 'seat-offered', 'offer-declined',
+  'offer-expired', 'request-declined', 'request-withdrawn', 'waitlist-left', 'reservation-released', 'event-cancelled',
+] as const
+export type RegistrationTimelineKind = (typeof registrationTimelineKinds)[number]
+export interface RegistrationTimelineEntry { kind: RegistrationTimelineKind; at: string; deadline?: string }
+export const EVENT_CHAT_MESSAGE_LIMIT = 800
+export interface EventChatMessage { id: string; eventId: string; authorId: string; body: string; sentAt: string }
+
 export type AttendanceStatus = 'pending' | 'confirmed' | 'corrected'
 export type Decision = 'pending' | 'accepted' | 'declined'
 
@@ -80,6 +89,7 @@ export interface Registration {
   createdAt: string
   updatedAt: string
   offeredUntil?: string
+  history?: RegistrationTimelineEntry[]
 }
 
 export interface AttendanceAudit {
@@ -123,7 +133,7 @@ export interface AppNotice {
   id: string
   personId: string
   eventId?: string
-  kind: 'invite' | 'offer' | 'update' | 'reminder' | 'attendance' | 'plan'
+  kind: 'invite' | 'offer' | 'booking' | 'update' | 'reminder' | 'attendance' | 'plan'
   title: string
   body: string
   createdAt: string
@@ -165,6 +175,8 @@ export interface DemoData {
   notices: AppNotice[]
   journals: JournalEntry[]
   recaps: RecapDraft[]
+  eventChat?: EventChatMessage[]
+  eventChatSeedRevision?: number
 }
 
 export function defaultPreferences(): Preferences {

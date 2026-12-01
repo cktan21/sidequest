@@ -101,8 +101,11 @@ test('a released place becomes a waitlist offer, not an automatic booking', asyn
   await switchProfile(page, 'p-amira')
   await expect(page.getByText('Offer awaiting your acceptance')).toBeVisible()
   await expect(page.getByText('Registered · one place reserved')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Accept my place' }).click()
-  await expect(page.getByText('Registered · one place reserved')).toBeVisible()
+  await page.getByRole('link', { name: 'View status', exact:true }).click()
+  await expect(page.getByTestId('booking-offer-deadline')).toBeVisible()
+  await page.getByRole('button', { name: 'Accept seat', exact:true }).click()
+  await expect(page.getByTestId('booking-current-status')).toContainText(/confirmed/i)
+  await expect(page.locator('[data-booking-step=reservation-confirmed]')).toHaveCount(1)
 })
 
 test('an organiser confirms a pending check-in, then audits a correction visible to the student', async ({ page }) => {

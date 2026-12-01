@@ -1,9 +1,16 @@
-import type { Attendance, CampusEvent, DemoData, Registration, RegistrationStatus } from '@/domain/model'
+import type { AppNotice, Attendance, CampusEvent, DemoData, Registration, RegistrationStatus, RegistrationTimelineKind } from '@/domain/model'
 import { newId, sgDateTime } from '@/domain/time'
 import { getAttendance, getCapacity, getRegistration, getWaitlist, isCheckInOpen, isLiveOffer } from './selectors'
+import { registrationTimeline } from './timeline'
 
 export { getAttendance, getCapacity, getRegistration, getWaitlist, getWaitlistPosition, isCheckInOpen, isLiveOffer, getOverlappingRegistrations } from './selectors'
 export const OFFER_HOURS = 24
+
+const startingTransitions = {
+  requested: 'request-sent',
+  confirmed: 'reservation-confirmed',
+  waitlisted: 'waitlist-joined',
+} as const
 
 function eventFor(data: DemoData, eventId: string): CampusEvent {
   const event = data.events.find(row => row.id === eventId)
@@ -30,14 +37,24 @@ function requireHost(data: DemoData, actorId: string, event: CampusEvent) {
   }
 }
 
-function notify(data: DemoData, personId: string, event: CampusEvent, kind: 'offer' | 'update' | 'attendance' | 'plan', title: string, body: string, now: string) {
-  data.notices.push({ id: newId(), personId, eventId: event.id, kind, title, body, createdAt: now, href: `/events/${event.id}` })
+function isExpiredOffer(row: Registration, event: CampusEvent, now: string) {
+  return row.status === 'offered' && (!isLiveOffer(row, now) || Date.parse(event.startAt) <= Date.parse(now))
 }
 
-function setStatus(row: Registration, status: RegistrationStatus, now: string) {
+function notify(data: DemoData, personId: string, event: CampusEvent, kind: AppNotice['kind'], title: string, body: string, now: string) {
+  data.notices.push({ id: newId(), personId, eventId: event.id, kind, title, body, createdAt: now, href: `/events/${event.id}${kind === 'booking' ? '/status' : ''}` })
+}
+
+function setStatus(data: DemoData, row: Registration, status: RegistrationStatus, now: string, transition: RegistrationTimelineKind | RegistrationTimelineKind[], deadline?: string) {
+  // Read the previous state (including any offer deadline) before overwriting it.
+  const history = row.history ??= registrationTimeline(data, row)
+  for (const kind of typeof transition === 'string' ? [transition] : transition) {
+    history.push({ kind, at: now, ...(kind === 'seat-offered' && deadline ? { deadline } : {}) })
+  }
   row.status = status
   row.updatedAt = now
-  delete row.offeredUntil
+  if (deadline) row.offeredUntil = deadline
+  else delete row.offeredUntil
 }
 
 function releaseSharedPlans(data: DemoData, personId: string, event: CampusEvent, now: string) {
@@ -55,24 +72,24 @@ export function refreshOffers(draft: DemoData, now: string) {
     const rows = draft.registrations.filter(row => row.eventId === event.id)
     if (event.status === 'cancelled') {
       for (const row of rows.filter(row => ['requested', 'confirmed', 'waitlisted', 'offered'].includes(row.status))) {
-        setStatus(row, 'cancelled', now)
+        setStatus(draft, row, 'cancelled', now, 'event-cancelled')
         notify(draft, row.personId, event, 'update', 'Session cancelled', `${event.title}: ${event.cancelReason || 'The organiser has cancelled this session.'}`, now)
         if (draft.people.some(person => person.id === row.personId)) releaseSharedPlans(draft, row.personId, event, now)
       }
       continue
     }
     for (const row of rows) {
-      if (row.status === 'offered' && (!isLiveOffer(row, now) || Date.parse(now) >= Date.parse(event.startAt))) {
-        setStatus(row, 'declined', now)
-        notify(draft, row.personId, event, 'offer', 'Your waitlist offer expired', `The acceptance window for ${event.title} has closed. No place was reserved.`, now)
+      if (isExpiredOffer(row, event, now)) {
+        setStatus(draft, row, 'declined', now, 'offer-expired')
+        notify(draft, row.personId, event, 'booking', 'Your waitlist offer expired', `The acceptance window for ${event.title} has closed. No place was reserved.`, now)
       }
     }
     if (event.status !== 'published' || Date.parse(now) >= Date.parse(event.startAt)) continue
     const available = getCapacity(draft, event.id, now).available
     for (const row of getWaitlist(draft, event.id).slice(0, available)) {
-      setStatus(row, 'offered', now)
-      row.offeredUntil = new Date(Math.min(Date.parse(now) + OFFER_HOURS * 3_600_000, Date.parse(event.startAt))).toISOString()
-      notify(draft, row.personId, event, 'offer', 'A place is available', `Accept your place for ${event.title} by ${sgDateTime(row.offeredUntil)} (Singapore time). It is only reserved after you accept.`, now)
+      const deadline = new Date(Math.min(Date.parse(now) + OFFER_HOURS * 3_600_000, Date.parse(event.startAt))).toISOString()
+      setStatus(draft, row, 'offered', now, 'seat-offered', deadline)
+      notify(draft, row.personId, event, 'booking', 'A place is available', `Accept your place for ${event.title} by ${sgDateTime(deadline)} (Singapore time). It is only reserved after you accept.`, now)
     }
   }
 }
@@ -87,18 +104,17 @@ export function register(draft: DemoData, personId: string, eventId: string, now
   if (row && ['requested', 'confirmed', 'waitlisted', 'offered'].includes(row.status)) return row
   const status = event.screening ? 'requested' : getCapacity(draft, eventId, now).available > 0 ? 'confirmed' : 'waitlisted'
   if (!row) {
-    row = { id: newId(), personId, eventId, status, createdAt: now, updatedAt: now }
+    row = { id: newId(), personId, eventId, status, createdAt: now, updatedAt: now, history: [] }
     draft.registrations.push(row)
-  } else {
-    setStatus(row, status, now)
-    row.createdAt = now // A new attempt joins the back of the queue.
   }
+  setStatus(draft, row, status, now, startingTransitions[status])
+  row.createdAt = now // A new attempt joins the back of the queue without losing its history.
   const copy = status === 'confirmed'
     ? ['Your place is reserved', `You are registered for ${event.title}. Check the meeting point and add it to your calendar.`]
     : status === 'requested'
       ? ['Request sent to the organiser', `Your request for ${event.title} is awaiting review. You do not have a reserved place yet.`]
       : ['You are on the waitlist', `We will offer you a place for ${event.title} if one opens. You must accept the offer to reserve it.`]
-  notify(draft, personId, event, 'update', copy[0]!, copy[1]!, now)
+  notify(draft, personId, event, 'booking', copy[0]!, copy[1]!, now)
   return row
 }
 
@@ -106,12 +122,19 @@ export function cancelRegistration(draft: DemoData, personId: string, eventId: s
   personFor(draft, personId)
   const event = eventFor(draft, eventId)
   const row = getRegistration(draft, personId, eventId)
-  if (!row || ['cancelled', 'declined'].includes(row.status)) return row
+  if (!row || row.status === 'cancelled' || row.status === 'declined') return row
+  if (event.status === 'cancelled' || isExpiredOffer(row, event, now)) {
+    refreshOffers(draft, now)
+    return row
+  }
   if (getAttendance(draft, personId, eventId)?.status === 'confirmed') throw new Error('Your attendance is already confirmed. Ask the organiser if it needs correcting.')
-  setStatus(row, 'cancelled', now)
+  const transition = row.status === 'requested' ? 'request-withdrawn'
+    : row.status === 'waitlisted' ? 'waitlist-left'
+      : row.status === 'offered' ? 'offer-declined' : 'reservation-released'
+  setStatus(draft, row, 'cancelled', now, transition)
   draft.arrivalPlans = draft.arrivalPlans.filter(plan => plan.personId !== personId || plan.eventId !== eventId)
   releaseSharedPlans(draft, personId, event, now)
-  notify(draft, personId, event, 'update', 'Registration released', `Your place or request for ${event.title} is cancelled. Remove any downloaded calendar entry separately.`, now)
+  notify(draft, personId, event, 'booking', 'Registration released', `Your place or request for ${event.title} is cancelled. Remove any downloaded calendar entry separately.`, now)
   refreshOffers(draft, now)
   return row
 }
@@ -125,8 +148,8 @@ export function acceptOffer(draft: DemoData, personId: string, eventId: string, 
   if (!row || !isLiveOffer(row, now)) throw new Error('This offer is no longer available. Check your current waitlist status before trying again.')
   const capacity = getCapacity(draft, eventId, now)
   if (capacity.confirmed + capacity.offered > capacity.capacity) throw new Error('The organiser changed the available places. Contact the host before accepting.')
-  setStatus(row, 'confirmed', now)
-  notify(draft, personId, event, 'update', 'Your place is reserved', `You accepted the offer for ${event.title}. Check your arrival details and add it to your calendar.`, now)
+  setStatus(draft, row, 'confirmed', now, 'reservation-confirmed')
+  notify(draft, personId, event, 'booking', 'Your place is reserved', `You accepted the offer for ${event.title}. Check your arrival details and add it to your calendar.`, now)
   refreshOffers(draft, now)
   return row
 }
@@ -137,8 +160,12 @@ export function declineOffer(draft: DemoData, personId: string, eventId: string,
   const row = getRegistration(draft, personId, eventId)
   if (!row || ['declined', 'cancelled'].includes(row.status)) return row
   if (row.status !== 'offered') throw new Error('There is no waitlist offer to decline.')
-  setStatus(row, 'declined', now)
-  notify(draft, personId, event, 'update', 'Offer declined', `You declined your place for ${event.title}. The next student can now receive an offer.`, now)
+  if (event.status === 'cancelled' || isExpiredOffer(row, event, now)) {
+    refreshOffers(draft, now)
+    return row
+  }
+  setStatus(draft, row, 'declined', now, 'offer-declined')
+  notify(draft, personId, event, 'booking', 'Offer declined', `You declined your place for ${event.title}. The next student can now receive an offer.`, now)
   refreshOffers(draft, now)
   return row
 }
@@ -156,8 +183,8 @@ export function decideRequest(draft: DemoData, actorId: string, personId: string
   }
   refreshOffers(draft, now)
   const status = approved ? getCapacity(draft, eventId, now).available > 0 ? 'confirmed' : 'waitlisted' : 'declined'
-  setStatus(row, status, now)
-  notify(draft, personId, event, 'update', approved ? status === 'confirmed' ? 'Your request is approved' : 'Approved for the waitlist' : 'Your request was not approved',
+  setStatus(draft, row, status, now, status === 'declined' ? 'request-declined' : ['approved', startingTransitions[status]])
+  notify(draft, personId, event, 'booking', approved ? status === 'confirmed' ? 'Your request is approved' : 'Approved for the waitlist' : 'Your request was not approved',
     approved ? status === 'confirmed' ? `Your place for ${event.title} is reserved.` : `You meet the requirements for ${event.title}. The session is full, so you will receive an offer if a place opens.` : `The organiser could not approve your request for ${event.title}. Contact the host if you need more information.`, now)
   return row
 }

@@ -28,6 +28,20 @@ describe('demo backup', () => {
     expect(makeBackup(state)).not.toMatch(/Private memory|Private draft/)
     expect(makeBackup(state, true)).toMatch(/Private memory/)
   })
+  it('preserves booking history but includes event chat only in private backups', () => {
+    const state = createSeed()
+    const booking = state.registrations.find((row) => row.personId === 'p-amira' && row.eventId === 'e-riso-night')!
+    booking.history = [{ kind: 'reservation-confirmed', at: booking.updatedAt }]
+    state.eventChat = [{ id: 'test-chat', eventId: booking.eventId, authorId: booking.personId, body: 'Private note for attendees', sentAt: at }]
+
+    const publicBackup = parseBackup(makeBackup(state))
+    expect(publicBackup.eventChat).toEqual([])
+    expect(publicBackup.registrations.find(({ id }) => id === booking.id)?.history).toEqual(booking.history)
+    expect(parseBackup(makeBackup(state, true))).toEqual(state)
+
+    state.eventChat[0]!.authorId = 'unknown-person'
+    expect(() => parseBackup(makeBackup(state, true))).toThrow(/inconsistent records/)
+  })
   it('round-trips the full seed and allows internal notification anchors but not external URLs', () => {
     const state = createSeed()
     state.notices.push({ id: 'anchor', personId: state.activePersonId, kind: 'plan', title: 'Plan ready', body: '', createdAt: at, href: '/friends#plans' })

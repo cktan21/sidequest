@@ -9,9 +9,16 @@ import { makeBackup, parseBackup } from './backup'
 import { FIXTURE_REVISION } from '@/seed/revision'
 import { refreshDemoFixtures, refreshPrimaryDemoName } from './fixtures'
 import { refreshEventPosters } from '@/seed/posters'
+import { EVENT_CHAT_SEED_REVISION, refreshDemoChat } from '@/seed/chatFixtures'
+
+function createAppSeed() {
+  const data = createSeed()
+  refreshDemoChat(data)
+  return data
+}
 
 export const useDemoStore = defineStore('demo', () => {
-  const state = shallowRef<DemoData>(createSeed())
+  const state = shallowRef<DemoData>(createAppSeed())
   const ready = ref(false)
   const storageError = ref('')
   const wallTime = ref(Date.now())
@@ -27,10 +34,11 @@ export const useDemoStore = defineStore('demo', () => {
     storageError.value = ''
     initialising = (async () => {
       try {
-        state.value = await database.ensure(createSeed, (existing) => {
+        state.value = await database.ensure(createAppSeed, (existing) => {
           const fixturesChanged = (existing.fixtureRevision ?? 1) < FIXTURE_REVISION && refreshDemoFixtures(existing, createSeed())
           const artworkChanged = refreshEventPosters(existing.events)
-          return fixturesChanged || artworkChanged
+          const chatInitialised = refreshDemoChat(existing)
+          return fixturesChanged || artworkChanged || chatInitialised
         })
         wallTime.value = Date.now()
         if (!watching) {
@@ -76,6 +84,8 @@ export const useDemoStore = defineStore('demo', () => {
     // Restoring a backup should not re-create notes or demo participation that were deliberately left out.
     refreshPrimaryDemoName(imported)
     refreshEventPosters(imported.events)
+    imported.eventChat ??= []
+    imported.eventChatSeedRevision = EVENT_CHAT_SEED_REVISION
     imported.fixtureRevision = FIXTURE_REVISION
     await database.replace(imported)
     state.value = imported
@@ -83,7 +93,7 @@ export const useDemoStore = defineStore('demo', () => {
   }
 
   async function reset() {
-    const fresh = createSeed()
+    const fresh = createAppSeed()
     await database.replace(fresh)
     state.value = fresh
     wallTime.value = Date.now()

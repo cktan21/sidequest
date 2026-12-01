@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { BadgeCheck, Bookmark, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, History, List, MapPin, Ticket, TriangleAlert } from 'lucide-vue-next'
 import { addDays, fromSgInput, sgDate, sgTime, sgWeek, TIME_ZONE } from '@/domain/time'
 import { useDemoStore } from '@/store/demo'
 import ArrivalPlanning from './ArrivalPlanning.vue'
 import CalendarExport from './CalendarExport.vue'
+import MyBookings from './MyBookings.vue'
 import { calendarDateKey, calendarEntries, calendarMonthDays, entriesOnDay, eventDuration, eventPath, eventTimeRange, shiftCalendarMonth, statusLabel, type CalendarEntry } from './schedule'
 
 const demo = useDemoStore()
+const route = useRoute()
+const router = useRouter()
 const layouts = [
   { id: 'month', label: 'Month', icon: CalendarDays },
   { id: 'week', label: 'Week', icon: CalendarRange },
   { id: 'agenda', label: 'Agenda', icon: List },
+  { id: 'bookings', label: 'My bookings', icon: Ticket },
 ] as const
-const mode = ref<(typeof layouts)[number]['id']>('month')
+type Layout = (typeof layouts)[number]['id']
+const mode = ref<Exclude<Layout, 'bookings'>>('month')
+const showBookings = computed(() => route.query.view === 'bookings')
 const dateAnchor = ref<string>()
 const singleDay = ref(false)
 const monthGrid = ref<HTMLElement>()
@@ -61,6 +68,16 @@ const nextEvent = computed(() => {
 })
 
 watch(() => demo.person.id, () => { dateAnchor.value = undefined; singleDay.value = false })
+
+function chooseLayout(layout: Layout) {
+  if (layout !== 'bookings') mode.value = layout
+  const bookings = layout === 'bookings'
+  if (bookings === showBookings.value) return
+  const query = { ...route.query }
+  if (bookings) query.view = 'bookings'
+  else delete query.view
+  void router.push({ path: route.path, query, hash: route.hash })
+}
 
 function isAllowed(key: string) { return key >= minDate && key <= maxDate }
 function goTo(at: string, filterDay: boolean) {
@@ -116,15 +133,15 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
       <p class="lead">See what you’ve saved, booked, and attended.</p>
     </header>
 
-    <section class="panel calendar-board" aria-labelledby="calendar-period-heading" :data-calendar-mode="mode">
+    <section class="panel calendar-board" :aria-labelledby="showBookings ? undefined : 'calendar-period-heading'" :data-calendar-mode="showBookings ? 'bookings' : mode">
       <div class="calendar-toolbar">
         <div class="button-row calendar-modes" role="group" aria-label="Calendar layout">
           <button v-for="layout in layouts" :key="layout.id" class="button button--quiet mode-button" type="button"
-            :aria-pressed="mode === layout.id" @click="mode = layout.id">
+            :aria-pressed="(showBookings ? 'bookings' : mode) === layout.id" @click="chooseLayout(layout.id)">
             <component :is="layout.icon" aria-hidden="true" />{{ layout.label }}
           </button>
         </div>
-        <div class="split calendar-period">
+        <div v-show="!showBookings" class="split calendar-period">
           <div>
             <h2 id="calendar-period-heading" aria-live="polite">{{ range }}</h2>
             <p class="muted">Singapore time (SGT)</p>
@@ -141,9 +158,10 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
         </div>
       </div>
 
+      <MyBookings v-if="showBookings" />
       <template v-if="mode === 'month'">
-        <p id="calendar-month-keyboard" class="sr-only">Use arrow keys to select a day, Home or End to move within a week, and Page Up or Page Down to change months.</p>
-        <div ref="monthGrid" class="month-grid" role="group" aria-label="Days this month" aria-describedby="calendar-month-keyboard">
+        <p v-show="!showBookings" id="calendar-month-keyboard" class="sr-only">Use arrow keys to select a day, Home or End to move within a week, and Page Up or Page Down to change months.</p>
+        <div v-show="!showBookings" ref="monthGrid" class="month-grid" role="group" aria-label="Days this month" aria-describedby="calendar-month-keyboard">
           <div v-for="day in weekDays" :key="day.key" class="weekday" aria-hidden="true">{{ shortWeekday.format(new Date(day.at)) }}</div>
           <button v-for="day in monthDays" :key="day.key" type="button" class="month-day"
             :class="{ 'month-day--outside': !day.inMonth }" :data-calendar-date="day.key"
@@ -167,7 +185,7 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
         </div>
       </template>
 
-      <div v-else :class="['day-strip', { 'day-strip--week': mode === 'week' }]" aria-label="Days this week" role="group">
+      <div v-else v-show="!showBookings" :class="['day-strip', { 'day-strip--week': mode === 'week' }]" aria-label="Days this week" role="group">
         <div v-for="day in weekDays" :key="day.key" class="day-slot" :class="{ 'day-slot--selected': selectedDay === day.key }">
           <button class="day-button" type="button" :aria-current="day.key === today ? 'date' : undefined" :aria-pressed="selectedDay === day.key"
             :aria-label="dayLabel(day.at, day.key, day.entries.length)" :data-calendar-date="day.key" :disabled="!isAllowed(day.key)"
@@ -189,7 +207,7 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
       </div>
     </section>
 
-    <section class="agenda" aria-labelledby="agenda-heading">
+    <section v-show="!showBookings" class="agenda" aria-labelledby="agenda-heading">
       <div class="split agenda-heading-row">
         <h2 id="agenda-heading" aria-live="polite">{{ selectedDay ? readableDay(anchor) : 'This week’s plans' }}</h2>
         <button v-if="mode !== 'month' && selectedDay" class="button button--quiet" type="button" @click="singleDay = false"><CalendarRange aria-hidden="true" />Show whole week</button>
@@ -244,6 +262,7 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
 .date-controls { gap:.35rem; }
 .jump-date { width:9.6rem; }
 .calendar-modes { gap:.25rem; margin-bottom:.9rem; }
+[data-calendar-mode='bookings'] .calendar-modes { margin-bottom:0; }
 .mode-button { padding-inline:.64rem; }
 .mode-button[aria-pressed='true'] { color:var(--action); background:var(--rail); text-decoration:underline; text-underline-offset:.2em; }
 .month-grid,.day-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-top:1px solid var(--line); }
@@ -316,6 +335,9 @@ function detailKey(day: string, item: CalendarEntry) { return `${demo.person.id}
   .agenda-ticket { grid-template-columns:minmax(0,1fr); gap:.48rem; }
   .ticket-time,.ticket-details { grid-column:1 / -1; }
   .ticket-status { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
+}
+@container (max-width:25rem) {
+  .calendar-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @container (max-width:22rem) {
   .date-controls { width:100%; }

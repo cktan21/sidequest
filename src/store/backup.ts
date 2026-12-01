@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { categories, type DemoData } from '@/domain/model'
+import { categories, EVENT_CHAT_MESSAGE_LIMIT, registrationTimelineKinds, type DemoData } from '@/domain/model'
 import { AVATAR_DATA_LIMIT, safeAvatar } from '@/domain/avatar'
 import { FIXTURE_REVISION } from '@/seed/revision'
+import { EVENT_CHAT_SEED_REVISION } from '@/seed/chatFixtures'
 
 const id = z.string().regex(/^[\w-]{1,100}$/)
 const instant = z.iso.datetime()
@@ -34,7 +35,8 @@ const dataSchema = z.strictObject({
     cost: z.number().min(0).max(999_999), capacity: z.number().int().min(1).max(999_999), screening: z.boolean(), checkInCode: text,
     poster: media, posterAlt: text, video: media.optional(), captions: media.optional(), repeatOf: id.optional(),
     serviceStatus: z.enum(['not-applicable', 'not-approved', 'illustrative-approved']), status: eventStatus, cancelReason: optionalText })),
-  registrations: list(z.strictObject({ id, personId: id, eventId: id, status: registrationStatus, createdAt: instant, updatedAt: instant, offeredUntil: instant.optional() })),
+  registrations: list(z.strictObject({ id, personId: id, eventId: id, status: registrationStatus, createdAt: instant, updatedAt: instant, offeredUntil: instant.optional(),
+    history: list(z.strictObject({ kind: z.enum(registrationTimelineKinds), at: instant, deadline: instant.optional() })).optional() })),
   attendance: list(z.strictObject({ id, personId: id, eventId: id, status: attendanceStatus, occurredAt: instant, organiserId: id, category, updatedAt: instant,
     audit: list(z.strictObject({ at: instant, actorId: id, status: attendanceStatus, reason: optionalText })) })),
   saves: list(z.strictObject({ personId: id, eventId: id, at: instant })),
@@ -45,14 +47,16 @@ const dataSchema = z.strictObject({
   circles: list(z.strictObject({ id, name: text, ownerId: id, startAt: instant, endAt: instant, members: z.array(z.strictObject({ personId: id, status: decision, acceptedAt: instant.optional() })).min(1).max(4) })),
   arrivalPlans: list(z.strictObject({ personId: id, eventId: id, leaveAt: instant, from: text })),
   goals: list(z.strictObject({ personId: id, startedAt: instant, active: z.boolean() })),
-  notices: list(z.strictObject({ id, personId: id, eventId: id.optional(), kind: z.enum(['invite', 'offer', 'update', 'reminder', 'attendance', 'plan']), title: text, body: text, createdAt: instant, readAt: instant.optional(), href: route.optional() })),
+  notices: list(z.strictObject({ id, personId: id, eventId: id.optional(), kind: z.enum(['invite', 'offer', 'booking', 'update', 'reminder', 'attendance', 'plan']), title: text, body: text, createdAt: instant, readAt: instant.optional(), href: route.optional() })),
   journals: list(z.strictObject({ id, ownerId: id, eventId: id, text, takeaway: text, nextTime: text, photo: photo.optional(), createdAt: instant, updatedAt: instant })),
   recaps: list(z.strictObject({ id, ownerId: id, entryIds: list(id), text, createdAt: instant })),
+  eventChatSeedRevision: z.number().int().min(1).max(EVENT_CHAT_SEED_REVISION).optional(),
+  eventChat: list(z.strictObject({ id, eventId: id, authorId: id, body: z.string().min(1).max(EVENT_CHAT_MESSAGE_LIMIT).refine((value) => !!value.trim()), sentAt: instant })).optional(),
 }) satisfies z.ZodType<DemoData>
 const fileSchema = z.strictObject({ format: z.literal('sidequest-backup'), version: z.literal(1), includesJournals: z.boolean(), data: dataSchema })
 
 export function makeBackup(state: DemoData, includePrivate = false) {
-  const common = { ...state, ...(includePrivate ? {} : { journals: [], recaps: [] }) }
+  const common = { ...state, ...(includePrivate ? {} : { journals: [], recaps: [], ...(state.eventChat ? { eventChat: [] } : {}) }) }
   return JSON.stringify({ format: 'sidequest-backup', version: 1, includesJournals: includePrivate, data: common }, null, 2)
 }
 
@@ -73,7 +77,7 @@ export function parseBackup(raw: string): DemoData {
   const scheduled = [...data.registrations, ...data.attendance, ...data.saves, ...data.signals, ...data.arrivalPlans]
   const capacityUsed = new Map<string, number>()
   for (const row of data.registrations) if (row.status === 'confirmed' || row.status === 'offered') capacityUsed.set(row.eventId, (capacityUsed.get(row.eventId) ?? 0) + 1)
-  const entities = [data.people, data.organisers, data.events, data.registrations, data.attendance, data.signals, data.friendships, data.invites, data.sharedPlans, data.circles, data.notices, data.journals, data.recaps]
+  const entities = [data.people, data.organisers, data.events, data.registrations, data.attendance, data.signals, data.friendships, data.invites, data.sharedPlans, data.circles, data.notices, data.journals, data.recaps, data.eventChat ?? []]
   if (!people.has(data.activePersonId) || entities.some((rows) => !keys<{ id: string }>(rows, (row) => row.id)) ||
     data.people.some((row) => row.organiserId && !organisers.has(row.organiserId)) ||
     data.events.some((row) => row.endAt <= row.startAt || !organisers.has(row.organiserId) || (row.repeatOf && !event.has(row.repeatOf)) || (capacityUsed.get(row.id) ?? 0) > row.capacity) ||
@@ -87,7 +91,8 @@ export function parseBackup(raw: string): DemoData {
     data.circles.some((row) => !people.has(row.ownerId) || row.endAt < row.startAt || !keys(row.members, (m) => m.personId) || row.members.some((member) => !people.has(member.personId) || (member.status === 'accepted' && !member.acceptedAt))) ||
     data.goals.some((row) => !people.has(row.personId)) ||
     data.notices.some((row) => !people.has(row.personId) || (row.eventId && !event.has(row.eventId))) ||
-    (!includesJournals && (data.journals.length > 0 || data.recaps.length > 0)) ||
+    (!includesJournals && (data.journals.length > 0 || data.recaps.length > 0 || !!data.eventChat?.length)) ||
+    data.eventChat?.some((message) => !event.has(message.eventId) || !people.has(message.authorId)) ||
     data.journals.some((row) => !people.has(row.ownerId) || !event.has(row.eventId)) ||
     data.recaps.some((row) => !people.has(row.ownerId) || row.entryIds.some((entry) => journal.get(entry) !== row.ownerId))) {
     throw new Error('This backup contains inconsistent records. Your current demo was not changed.')

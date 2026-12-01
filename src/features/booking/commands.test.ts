@@ -25,15 +25,22 @@ function fixture(): DemoData {
   }
 }
 
+function expectBookingNotices(notices: DemoData['notices'], expected: [personId: string, title: string][]) {
+  expect(notices.map(({ personId, title, kind, href }) => ({ personId, title, kind, href }))).toStrictEqual(
+    expected.map(([personId, title]) => ({ personId, title, kind: 'booking', href: '/events/event/status' })),
+  )
+}
+
 describe('reservation and capacity', () => {
   it('reserves once without treating saves or invitations as registration or attendance', () => {
     const data = fixture()
     data.saves.push({ personId: 'a', eventId: 'event', at: now })
     const registration = register(data, 'a', 'event', now)
     expect(registration.status).toBe('confirmed')
-    expect(register(data, 'a', 'event', now)).toBe(registration)
+    expect(register(data, 'a', 'event', addHours(now, 1))).toBe(registration)
     expect(data.registrations).toHaveLength(1)
-    expect(data.notices).toHaveLength(1)
+    expect(registration.history).toStrictEqual([{ kind: 'reservation-confirmed', at: now }])
+    expectBookingNotices(data.notices, [['a', 'Your place is reserved']])
     expect(data.attendance).toHaveLength(0)
     expect(data.saves).toHaveLength(1)
   })
@@ -80,10 +87,23 @@ describe('waitlist offers', () => {
     expect(register(data, 'd', 'event', addHours(now, 4)).status).toBe('waitlisted')
     expect(getCapacity(data, 'event', addHours(now, 4))).toMatchObject({ confirmed: 0, offered: 1, available: 0 })
     expect(data.attendance).toHaveLength(0)
-    expect(acceptOffer(data, 'b', 'event', addHours(now, 5)).status).toBe('confirmed')
-    const count = data.notices.length
-    acceptOffer(data, 'b', 'event', addHours(now, 5))
-    expect(data.notices).toHaveLength(count)
+    const accepted = acceptOffer(data, 'b', 'event', addHours(now, 5))
+    expect(accepted.status).toBe('confirmed')
+    acceptOffer(data, 'b', 'event', addHours(now, 6))
+    expect(accepted.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: addHours(now, 1) },
+      { kind: 'seat-offered', at: addHours(now, 3), deadline: addHours(now, 27) },
+      { kind: 'reservation-confirmed', at: addHours(now, 5) },
+    ])
+    expectBookingNotices(data.notices, [
+      ['a', 'Your place is reserved'],
+      ['b', 'You are on the waitlist'],
+      ['c', 'You are on the waitlist'],
+      ['a', 'Registration released'],
+      ['b', 'A place is available'],
+      ['d', 'You are on the waitlist'],
+      ['b', 'Your place is reserved'],
+    ])
   })
 
   it('passes declined and expired offers to the next student exactly once', () => {
@@ -92,39 +112,104 @@ describe('waitlist offers', () => {
     register(data, 'b', 'event', addHours(now, 1))
     register(data, 'c', 'event', addHours(now, 2))
     register(data, 'd', 'event', addHours(now, 3))
+    const firstOfferNotice = data.notices.length
     cancelRegistration(data, 'a', 'event', addHours(now, 4))
     declineOffer(data, 'b', 'event', addHours(now, 5))
+    declineOffer(data, 'b', 'event', addHours(now, 6))
+    expect(getRegistration(data, 'b', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: addHours(now, 1) },
+      { kind: 'seat-offered', at: addHours(now, 4), deadline: addHours(now, 28) },
+      { kind: 'offer-declined', at: addHours(now, 5) },
+    ])
     expect(getRegistration(data, 'c', 'event')?.status).toBe('offered')
     const expires = getRegistration(data, 'c', 'event')!.offeredUntil!
     expect(() => acceptOffer(data, 'c', 'event', expires)).toThrow('no longer available')
     refreshOffers(data, expires)
+    refreshOffers(data, addHours(expires, 1))
     expect(getRegistration(data, 'c', 'event')?.status).toBe('declined')
+    expect(getRegistration(data, 'c', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: addHours(now, 2) },
+      { kind: 'seat-offered', at: addHours(now, 5), deadline: addHours(now, 29) },
+      { kind: 'offer-expired', at: expires },
+    ])
     expect(getRegistration(data, 'd', 'event')?.status).toBe('offered')
-    const count = data.notices.length
-    refreshOffers(data, expires)
-    expect(data.notices).toHaveLength(count)
+    expect(getRegistration(data, 'd', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: addHours(now, 3) },
+      { kind: 'seat-offered', at: expires, deadline: addHours(expires, 24) },
+    ])
+    expectBookingNotices(data.notices.slice(firstOfferNotice), [
+      ['a', 'Registration released'],
+      ['b', 'A place is available'],
+      ['b', 'Offer declined'],
+      ['c', 'A place is available'],
+      ['c', 'Your waitlist offer expired'],
+      ['d', 'A place is available'],
+    ])
   })
 
   it('offers no later than the start time and does not issue offers after the event starts', () => {
     const data = fixture()
     register(data, 'a', 'event', now)
     register(data, 'b', 'event', now)
-    cancelRegistration(data, 'a', 'event', addHours(start, -1))
+    const offeredAt = addHours(start, -1)
+    cancelRegistration(data, 'a', 'event', offeredAt)
     expect(getRegistration(data, 'b', 'event')!.offeredUntil).toBe(start)
     refreshOffers(data, start)
     expect(getRegistration(data, 'b', 'event')!.status).toBe('declined')
+    expect(getRegistration(data, 'b', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: now },
+      { kind: 'seat-offered', at: offeredAt, deadline: start },
+      { kind: 'offer-expired', at: start },
+    ])
     expect(getCapacity(data, 'event', start).offered).toBe(0)
   })
 
-  it('rejoining after cancellation goes to the back of the queue and retains one record', () => {
+  it('rejoining after cancellation resets the queue position but preserves history on one record', () => {
     const data = fixture()
+    const joinedAt = addHours(now, 1)
+    const leftAt = addHours(now, 3)
+    const rejoinedAt = addHours(now, 4)
     register(data, 'a', 'event', now)
-    register(data, 'b', 'event', addHours(now, 1))
+    const first = register(data, 'b', 'event', joinedAt)
+    const originalId = first.id
+    expect(first.createdAt).toBe(joinedAt)
     register(data, 'c', 'event', addHours(now, 2))
-    cancelRegistration(data, 'b', 'event', addHours(now, 3))
-    register(data, 'b', 'event', addHours(now, 4))
+    cancelRegistration(data, 'b', 'event', leftAt)
+    const renewed = register(data, 'b', 'event', rejoinedAt)
+    expect(renewed).toMatchObject({ id: originalId, createdAt: rejoinedAt, status: 'waitlisted' })
+    expect(renewed.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: joinedAt },
+      { kind: 'waitlist-left', at: leftAt },
+      { kind: 'waitlist-joined', at: rejoinedAt },
+    ])
     expect(getWaitlistPosition(data, 'b', 'event')).toBe(2)
     expect(data.registrations).toHaveLength(3)
+  })
+
+  it('expires the offer before starting a new attempt at the deadline in one register call', () => {
+    const data = fixture()
+    const joinedAt = addHours(now, 1)
+    const offeredAt = addHours(now, 2)
+    const deadline = addHours(offeredAt, 24)
+    register(data, 'a', 'event', now)
+    const { id } = register(data, 'b', 'event', joinedAt)
+    cancelRegistration(data, 'a', 'event', offeredAt)
+    expect(getRegistration(data, 'b', 'event')?.offeredUntil).toBe(deadline)
+
+    const noticeCount = data.notices.length
+    const renewed = register(data, 'b', 'event', deadline)
+    expect(renewed).toMatchObject({ id, createdAt: deadline, status: 'confirmed' })
+    expect(renewed.offeredUntil).toBeUndefined()
+    expect(renewed.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: joinedAt },
+      { kind: 'seat-offered', at: offeredAt, deadline },
+      { kind: 'offer-expired', at: deadline },
+      { kind: 'reservation-confirmed', at: deadline },
+    ])
+    expectBookingNotices(data.notices.slice(noticeCount), [
+      ['b', 'Your waitlist offer expired'],
+      ['b', 'Your place is reserved'],
+    ])
   })
 
   it('does not allow an offer acceptance to overbook after a capacity reduction', () => {
@@ -141,26 +226,73 @@ describe('screening', () => {
   it('keeps requests separate from capacity and only the owning organiser can approve', () => {
     const data = fixture()
     data.events[0]!.screening = true
-    expect(register(data, 'a', 'event', now).status).toBe('requested')
+    const requested = register(data, 'a', 'event', now)
+    expect(requested.status).toBe('requested')
     expect(getCapacity(data, 'event', now).available).toBe(1)
-    expect(() => decideRequest(data, 'b', 'a', 'event', true, now)).toThrow('Only this event')
-    expect(() => decideRequest(data, 'other-host', 'a', 'event', true, now)).toThrow('Only this event')
-    expect(decideRequest(data, 'host', 'a', 'event', true, now).status).toBe('confirmed')
-    register(data, 'b', 'event', now)
-    expect(decideRequest(data, 'host', 'b', 'event', true, now).status).toBe('waitlisted')
-    cancelRegistration(data, 'a', 'event', now)
+    const approvedAt = addHours(now, 1)
+    expect(() => decideRequest(data, 'b', 'a', 'event', true, approvedAt)).toThrow('Only this event')
+    expect(() => decideRequest(data, 'other-host', 'a', 'event', true, approvedAt)).toThrow('Only this event')
+    expect(requested.history).toStrictEqual([{ kind: 'request-sent', at: now }])
+    const confirmed = decideRequest(data, 'host', 'a', 'event', true, approvedAt)
+    expect(confirmed.status).toBe('confirmed')
+    decideRequest(data, 'host', 'a', 'event', true, addHours(now, 2))
+    expect(confirmed.history).toStrictEqual([
+      { kind: 'request-sent', at: now },
+      { kind: 'approved', at: approvedAt },
+      { kind: 'reservation-confirmed', at: approvedAt },
+    ])
+    const secondRequestAt = addHours(now, 2)
+    const waitlistedAt = addHours(now, 3)
+    register(data, 'b', 'event', secondRequestAt)
+    const waitlisted = decideRequest(data, 'host', 'b', 'event', true, waitlistedAt)
+    expect(waitlisted.status).toBe('waitlisted')
+    decideRequest(data, 'host', 'b', 'event', true, addHours(now, 4))
+    expect(waitlisted.history).toStrictEqual([
+      { kind: 'request-sent', at: secondRequestAt },
+      { kind: 'approved', at: waitlistedAt },
+      { kind: 'waitlist-joined', at: waitlistedAt },
+    ])
+    cancelRegistration(data, 'a', 'event', addHours(now, 5))
     expect(getRegistration(data, 'b', 'event')?.status).toBe('offered')
+    expectBookingNotices(data.notices, [
+      ['a', 'Request sent to the organiser'],
+      ['a', 'Your request is approved'],
+      ['b', 'Request sent to the organiser'],
+      ['b', 'Approved for the waitlist'],
+      ['a', 'Registration released'],
+      ['b', 'A place is available'],
+    ])
   })
 
   it('declining a screening request produces no place or attendance, and is idempotent', () => {
     const data = fixture()
     data.events[0]!.screening = true
     register(data, 'a', 'event', now)
-    decideRequest(data, 'host', 'a', 'event', false, now)
-    const count = data.notices.length
-    expect(decideRequest(data, 'host', 'a', 'event', false, now).status).toBe('declined')
-    expect(data.notices).toHaveLength(count)
+    const declinedAt = addHours(now, 1)
+    decideRequest(data, 'host', 'a', 'event', false, declinedAt)
+    const declined = decideRequest(data, 'host', 'a', 'event', false, addHours(now, 2))
+    expect(declined.status).toBe('declined')
+    expect(declined.history).toStrictEqual([
+      { kind: 'request-sent', at: now },
+      { kind: 'request-declined', at: declinedAt },
+    ])
+    expectBookingNotices(data.notices, [['a', 'Request sent to the organiser'], ['a', 'Your request was not approved']])
     expect(data.attendance).toHaveLength(0)
+  })
+
+  it('records a withdrawn screening request only once', () => {
+    const data = fixture()
+    data.events[0]!.screening = true
+    register(data, 'a', 'event', now)
+    const withdrawnAt = addHours(now, 1)
+    cancelRegistration(data, 'a', 'event', withdrawnAt)
+    const withdrawn = cancelRegistration(data, 'a', 'event', addHours(now, 2))
+    expect(withdrawn?.status).toBe('cancelled')
+    expect(withdrawn?.history).toStrictEqual([
+      { kind: 'request-sent', at: now },
+      { kind: 'request-withdrawn', at: withdrawnAt },
+    ])
+    expectBookingNotices(data.notices, [['a', 'Request sent to the organiser'], ['a', 'Registration released']])
   })
 })
 
@@ -231,29 +363,57 @@ describe('cancellation side effects', () => {
     register(data, 'b', 'event', now)
     data.sharedPlans.push({ id: 'plan', inviteId: 'invite', eventId: 'event', creatorId: 'a', partnerId: 'b', at: start, location: 'Bench', status: 'accepted' })
     data.arrivalPlans.push({ personId: 'a', eventId: 'event', leaveAt: start, from: 'Library' })
-    cancelRegistration(data, 'a', 'event', now)
+    const releasedAt = addHours(now, 1)
+    cancelRegistration(data, 'a', 'event', releasedAt)
     expect(data.sharedPlans[0]!.status).toBe('cancelled')
     expect(getRegistration(data, 'b', 'event')!.status).toBe('confirmed')
     expect(data.arrivalPlans).toHaveLength(0)
     const count = data.notices.length
-    cancelRegistration(data, 'a', 'event', now)
+    const released = cancelRegistration(data, 'a', 'event', addHours(now, 2))
+    expect(released?.history).toStrictEqual([
+      { kind: 'reservation-confirmed', at: now },
+      { kind: 'reservation-released', at: releasedAt },
+    ])
     expect(data.notices).toHaveLength(count)
   })
 
   it('clears active bookings and offers on session cancellation without deleting attendance history', () => {
     const data = fixture()
+    data.events[0]!.capacity = 2
     register(data, 'a', 'event', now)
     register(data, 'b', 'event', now)
+    register(data, 'c', 'event', now)
+    const offeredAt = addHours(start, -1)
+    cancelRegistration(data, 'b', 'event', offeredAt)
+    expect(getRegistration(data, 'c', 'event')?.status).toBe('offered')
+    register(data, 'd', 'event', offeredAt)
     checkIn(data, 'a', 'event', 'SKETCH', start)
+    const firstCancellationNotice = data.notices.length
     data.events[0]!.status = 'cancelled'
     data.events[0]!.cancelReason = 'Heavy rain'
     refreshOffers(data, start)
+    refreshOffers(data, addHours(start, 1))
     expect(data.registrations.every(row => row.status === 'cancelled')).toBe(true)
+    expect(getRegistration(data, 'a', 'event')?.history).toStrictEqual([
+      { kind: 'reservation-confirmed', at: now },
+      { kind: 'event-cancelled', at: start },
+    ])
+    expect(getRegistration(data, 'c', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: now },
+      { kind: 'seat-offered', at: offeredAt, deadline: start },
+      { kind: 'event-cancelled', at: start },
+    ])
+    expect(getRegistration(data, 'd', 'event')?.history).toStrictEqual([
+      { kind: 'waitlist-joined', at: offeredAt },
+      { kind: 'event-cancelled', at: start },
+    ])
+    expect(data.notices.slice(firstCancellationNotice).map(({ personId, title, kind, href }) => ({ personId, title, kind, href }))).toStrictEqual([
+      { personId: 'a', title: 'Session cancelled', kind: 'update', href: '/events/event' },
+      { personId: 'c', title: 'Session cancelled', kind: 'update', href: '/events/event' },
+      { personId: 'd', title: 'Session cancelled', kind: 'update', href: '/events/event' },
+    ])
     expect(data.attendance).toHaveLength(1)
     expect(() => confirmAttendance(data, 'host', 'a', 'event', start)).toThrow('published session')
-    const count = data.notices.length
-    refreshOffers(data, start)
-    expect(data.notices).toHaveLength(count)
   })
 })
 
@@ -274,8 +434,12 @@ describe('transaction boundary', () => {
       ])
       const saved = (await tabA.snapshots.get('demo'))!.data
       expect(saved.registrations).toHaveLength(2)
-      expect(saved.registrations.filter(row => row.status === 'confirmed')).toHaveLength(1)
-      expect(saved.registrations.filter(row => row.status === 'waitlisted')).toHaveLength(1)
+      const confirmed = saved.registrations.filter(row => row.status === 'confirmed')
+      const waitlisted = saved.registrations.filter(row => row.status === 'waitlisted')
+      expect(confirmed).toHaveLength(1)
+      expect(waitlisted).toHaveLength(1)
+      expect(confirmed[0]!.history).toStrictEqual([{ kind: 'reservation-confirmed', at: now }])
+      expect(waitlisted[0]!.history).toStrictEqual([{ kind: 'waitlist-joined', at: now }])
       expect(saved.notices).toHaveLength(2)
     } finally {
       tabB.close()

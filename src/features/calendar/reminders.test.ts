@@ -56,7 +56,7 @@ describe('inbox synchronization', () => {
     expect(needsInboxSync(data, dueAt)).toBe(true)
     syncInbox(data, dueAt)
     expect(data.registrations.map(({ status }) => status)).toEqual(['declined', 'offered'])
-    expect(data.notices.map(({ personId, kind }) => [personId, kind])).toEqual([['mina', 'offer'], ['ian', 'offer']])
+    expect(data.notices.map(({ personId, kind }) => [personId, kind])).toEqual([['mina', 'booking'], ['ian', 'booking']])
     expect(needsInboxSync(data, dueAt)).toBe(false)
   })
 

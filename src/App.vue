@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, CalendarDays, ChevronDown, Compass, LayoutGrid, Settings, Ticket, Trophy, UserRound, UsersRound } from 'lucide-vue-next'
+import { Bell, CalendarDays, ChevronDown, Compass, LayoutGrid, MessagesSquare, Settings, Ticket, Trophy, UserRound, UsersRound } from 'lucide-vue-next'
 import { useDemoStore } from '@/store/demo'
 import { currentTime } from '@/domain/time'
+import { eventNewsNotices } from '@/features/calendar/eventNews'
 import { needsInboxSync, syncInbox } from '@/features/calendar/inboxSync'
 import PersonAvatar from '@/components/PersonAvatar.vue'
 
@@ -21,10 +22,15 @@ const nav = [
   { path: '/activity', title: 'My Activity', short: 'Activity', icon: Ticket, also: ['/recap/'] },
   { path: '/profile', title: 'My Profile', short: 'Profile', icon: UserRound, also: ['/journal', '/replay'] },
 ]
-const active = (item: (typeof nav)[number]) => route.path === item.path || item.also.some((path) => route.path.startsWith(path))
+const chatHubActive = computed(() => route.name === 'Chat hub' || (route.name === 'Event chat' && route.query.from === 'hub'))
+const active = (item: (typeof nav)[number]) => {
+  if (chatHubActive.value) return false
+  if ((route.name === 'Booking status' || route.name === 'Event chat') && route.query.from === 'bookings') return item.path === '/calendar'
+  return route.path === item.path || item.also.some((path) => route.path.startsWith(path))
+}
 const mobileNav = nav.filter((item) => item.path !== '/activity')
 const mobileActive = (item: (typeof nav)[number]) => active(item) || (item.path === '/profile' && (route.path === '/activity' || route.path.startsWith('/recap/')))
-const unread = computed(() => demo.data.notices.filter((entry) => entry.personId === demo.person.id && !entry.readAt && entry.createdAt <= demo.now).length)
+const unread = computed(() => eventNewsNotices(demo.data, demo.person.id, demo.now).filter((entry) => !entry.readAt).length)
 
 onMounted(() => { void demo.initialise() })
 watch(() => route.fullPath, async () => {
@@ -75,7 +81,10 @@ async function changeProfile(event: Event) {
     <div class="desk">
       <header class="topbar">
         <RouterLink to="/discover" class="wordmark wordmark--mobile" aria-label="SideQuest home"><img :src="brandIcon" alt="" width="32" height="32" /><span>SideQuest</span></RouterLink>
-        <div v-if="demo.ready" class="top-tools">
+        <div v-if="demo.ready && route.matched.length" class="top-tools">
+          <RouterLink to="/chats" class="button button--quiet chat-shortcut" aria-label="Activity chats" :aria-current="chatHubActive ? 'page' : undefined">
+            <MessagesSquare aria-hidden="true" /><span>Chats</span>
+          </RouterLink>
           <RouterLink to="/inbox" class="bell button button--quiet button--icon" :aria-label="unread ? `Inbox, ${unread} unread` : 'Inbox'"><Bell aria-hidden="true" /><span v-if="unread" class="unread" aria-hidden="true"></span></RouterLink>
           <details ref="menu" class="profile-menu" @keydown.esc.stop="dismissProfileMenu">
             <summary :aria-label="`Profile menu: ${demo.person.name}`">
@@ -128,6 +137,7 @@ async function changeProfile(event: Event) {
 .demo-marker { color:var(--muted); display:inline-flex; align-items:center; gap:.42rem; font-weight:620; font-size:.82rem; white-space:nowrap }
 .demo-marker span { width:.51rem; height:.51rem; background:var(--action); border-radius:50% }
 .bell { position:relative; color:var(--ink) }
+.chat-shortcut[aria-current='page'] { background:var(--rail); color:var(--action) }
 .unread { position:absolute; width:.55rem; height:.55rem; border-radius:50%; background:var(--coral); outline:1px solid var(--paper); inset:9px 9px auto auto }
 .profile-menu { position:relative }
 .profile-menu summary { list-style:none; display:flex; align-items:center; gap:.42rem; min-height:44px; padding:.18rem .32rem; border-radius:8px; cursor:pointer; font-weight:680 }
@@ -149,6 +159,8 @@ async function changeProfile(event: Event) {
   .wordmark--mobile { display:flex; font-size:1.6rem; gap:.35rem }
   .profile-name { display:none }
   .top-tools { gap:.07rem }
+  .chat-shortcut { width:44px; padding:0 }
+  .chat-shortcut span { display:none }
   .bottom-nav { position:fixed; display:grid; grid-template-columns:repeat(5,1fr); inset:auto 0 0; z-index:10; min-height:var(--nav-h); padding:.24rem .3rem calc(.24rem + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--paper) }
   .bottom-nav a { min-width:0; min-height:52px; padding:.13rem 0; gap:.13rem; justify-content:center; flex-direction:column; font-size:.72rem }
   .bottom-nav svg { width:20px; height:20px }
